@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "type": "text",
+      "title": "经营分析",
+      "view": "summary",
+      "dataRef": "summary"
+    },
+    {
+      "type": "kpi",
+      "title": "支付经营指标",
+      "view": "salesTotals",
+      "dataRef": "d900a201-0b9f-41da-a712-e21986d87808-2"
+    },
+    {
+      "type": "group",
+      "columns": 2,
+      "children": [
+        {
+          "type": "inventory",
+          "title": "库存快照",
+          "view": "stock",
+          "dataRef": "d900a201-0b9f-41da-a712-e21986d87808-1"
+        },
+        {
+          "type": "advice",
+          "title": "补货建议",
+          "view": "suggestion",
+          "dataRef": "advice"
+        }
+      ]
+    },
+    {
+      "type": "citations",
+      "title": "企业制度引用",
+      "view": "sources",
+      "dataRef": "d900a201-0b9f-41da-a712-e21986d87808-4"
+    }
+  ]
+}

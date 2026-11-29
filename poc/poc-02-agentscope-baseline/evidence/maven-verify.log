@@ -1,0 +1,370 @@
+[INFO] Error stacktraces are turned on.
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] ------------< com.bizagent.poc:poc-02-agentscope-baseline >-------------
+[INFO] Building poc-02-agentscope-baseline 0.1.0-SNAPSHOT
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- resources:3.5.0:resources (default-resources) @ poc-02-agentscope-baseline ---
+[INFO] Copying 1 resource from src\main\resources to target\classes
+[INFO] Copying 0 resource from src\main\resources to target\classes
+[INFO] 
+[INFO] --- compiler:3.15.0:compile (default-compile) @ poc-02-agentscope-baseline ---
+[INFO] Nothing to compile - all classes are up to date.
+[INFO] 
+[INFO] --- resources:3.5.0:testResources (default-testResources) @ poc-02-agentscope-baseline ---
+[INFO] skip non existing resourceDirectory C:\Users\31603\Desktop\BizAgentAI\poc\poc-02-agentscope-baseline\src\test\resources
+[INFO] 
+[INFO] --- compiler:3.15.0:testCompile (default-testCompile) @ poc-02-agentscope-baseline ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 5 source files with javac [debug parameters release 21] to target\test-classes
+[INFO] 
+[INFO] --- surefire:3.5.6:test (default-test) @ poc-02-agentscope-baseline ---
+[INFO] Surefire report directory: C:\Users\31603\Desktop\BizAgentAI\poc\poc-02-agentscope-baseline\target\surefire-reports
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO] 
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running com.bizagent.poc.agentscope.HarnessLifecycleTest
+11:44:27.382 [boundedElastic-1] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:27.384 [boundedElastic-1] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:27.435 [boundedElastic-1] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-13245791623359429430\run-15070905293252101006. AGENTS.md defines persona and local conventions for the agent.
+11:44:27.546 [boundedElastic-1] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:27.548 [boundedElastic-1] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:27.548 [boundedElastic-1] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-13245791623359429430\run-15070905293252101006, filesystem=ShellAwareOverlay, subagents=false]
+11:44:27.641 [boundedElastic-1] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:27.641 [boundedElastic-1] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:27.643 [boundedElastic-1] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-13527665892759149433\run-9909705042050592947. AGENTS.md defines persona and local conventions for the agent.
+11:44:27.646 [boundedElastic-1] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:27.646 [boundedElastic-1] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:27.646 [boundedElastic-1] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-13527665892759149433\run-9909705042050592947, filesystem=ShellAwareOverlay, subagents=false]
+11:44:29.651 [parallel-2] ERROR reactor.core.publisher.Operators -- Operator called default onErrorDropped
+java.util.concurrent.CancellationException: Agent run cancelled
+	at io.agentscope.core.agent.AgentRun.lambda$subscribeOnce$3(AgentRun.java:88)
+	at reactor.core.publisher.Flux.lambda$onErrorMap$0(Flux.java:7315)
+	at reactor.core.publisher.FluxOnErrorResume$ResumeSubscriber.onError(FluxOnErrorResume.java:95)
+	at reactor.core.publisher.FluxPeek$PeekSubscriber.onError(FluxPeek.java:225)
+	at reactor.core.publisher.FluxConcatArray$ConcatArraySubscriber.onError(FluxConcatArray.java:190)
+	at reactor.core.publisher.Operators.error(Operators.java:198)
+	at reactor.core.publisher.MonoError.subscribe(MonoError.java:54)
+	at reactor.core.publisher.MonoDefer.subscribe(MonoDefer.java:54)
+	at reactor.core.publisher.Mono.subscribe(Mono.java:4569)
+	at reactor.core.publisher.FluxConcatArray$ConcatArraySubscriber.onComplete(FluxConcatArray.java:242)
+	at reactor.core.publisher.SerializedSubscriber.onComplete(SerializedSubscriber.java:147)
+	at reactor.core.publisher.FluxTakeUntilOther$TakeUntilMainSubscriber.cancelMainAndComplete(FluxTakeUntilOther.java:201)
+	at reactor.core.publisher.FluxTakeUntilOther$TakeUntilOtherSubscriber.onComplete(FluxTakeUntilOther.java:127)
+	at reactor.core.publisher.SinkEmptyMulticast$VoidInner.complete(SinkEmptyMulticast.java:276)
+	at reactor.core.publisher.SinkEmptyMulticast.tryEmitEmpty(SinkEmptyMulticast.java:87)
+	at reactor.core.publisher.SinkEmptySerialized.tryEmitEmpty(SinkEmptySerialized.java:47)
+	at io.agentscope.core.agent.RunControl.cancel(RunControl.java:76)
+	at reactor.core.publisher.FluxPeekFuseable$PeekConditionalSubscriber.cancel(FluxPeekFuseable.java:788)
+	at reactor.core.publisher.FluxPeekFuseable$PeekConditionalSubscriber.cancel(FluxPeekFuseable.java:795)
+	at reactor.core.publisher.FluxFilter$FilterSubscriber.cancel(FluxFilter.java:191)
+	at reactor.core.publisher.FluxMap$MapSubscriber.cancel(FluxMap.java:168)
+	at reactor.core.publisher.FluxMap$MapSubscriber.cancel(FluxMap.java:168)
+	at reactor.core.publisher.MonoTakeLastOne$TakeLastOneSubscriber.cancel(MonoTakeLastOne.java:166)
+	at reactor.core.publisher.FluxMapFuseable$MapFuseableSubscriber.cancel(FluxMapFuseable.java:177)
+	at reactor.core.publisher.Operators.terminate(Operators.java:1327)
+	at reactor.core.publisher.MonoSubscribeOn$SubscribeOnSubscriber.cancel(MonoSubscribeOn.java:211)
+	at reactor.core.publisher.Operators$MultiSubscriptionSubscriber.drainLoop(Operators.java:2419)
+	at reactor.core.publisher.Operators$MultiSubscriptionSubscriber.drain(Operators.java:2387)
+	at reactor.core.publisher.Operators$MultiSubscriptionSubscriber.cancel(Operators.java:2200)
+	at reactor.core.publisher.FluxTimeout$TimeoutMainSubscriber.handleTimeout(FluxTimeout.java:296)
+	at reactor.core.publisher.FluxTimeout$TimeoutMainSubscriber.doTimeout(FluxTimeout.java:282)
+	at reactor.core.publisher.FluxTimeout$TimeoutTimeoutSubscriber.onNext(FluxTimeout.java:423)
+	at reactor.core.publisher.FluxOnErrorReturn$ReturnSubscriber.onNext(FluxOnErrorReturn.java:159)
+	at reactor.core.publisher.MonoDelay$MonoDelayRunnable.propagateDelay(MonoDelay.java:269)
+	at reactor.core.publisher.MonoDelay$MonoDelayRunnable.run(MonoDelay.java:284)
+	at reactor.core.scheduler.SchedulerTask.call(SchedulerTask.java:72)
+	at reactor.core.scheduler.SchedulerTask.call(SchedulerTask.java:28)
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:317)
+	at java.base/java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:304)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
+	at java.base/java.lang.Thread.run(Thread.java:1583)
+11:44:29.663 [boundedElastic-1] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:29.663 [boundedElastic-1] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:29.663 [boundedElastic-1] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-12872707469576411778\run-13532961857787130866. AGENTS.md defines persona and local conventions for the agent.
+11:44:29.665 [boundedElastic-1] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:29.666 [boundedElastic-1] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:29.666 [boundedElastic-1] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-12872707469576411778\run-13532961857787130866, filesystem=ShellAwareOverlay, subagents=false]
+11:44:29.799 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:29.800 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:29.800 [boundedElastic-3] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-1253267910696020754\run-9615604899861383699. AGENTS.md defines persona and local conventions for the agent.
+11:44:29.802 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:29.802 [boundedElastic-3] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:29.802 [boundedElastic-3] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-1253267910696020754\run-9615604899861383699, filesystem=ShellAwareOverlay, subagents=false]
+11:44:29.811 [boundedElastic-1] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:29.811 [boundedElastic-1] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:29.812 [boundedElastic-1] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-9742690390348744412\run-11717270786401039331. AGENTS.md defines persona and local conventions for the agent.
+11:44:29.813 [boundedElastic-1] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:29.813 [boundedElastic-1] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:29.813 [boundedElastic-1] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-9742690390348744412\run-11717270786401039331, filesystem=ShellAwareOverlay, subagents=false]
+11:44:29.841 [boundedElastic-2] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:29.841 [boundedElastic-2] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:29.842 [boundedElastic-2] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-9742690390348744412\run-12060049579623460187. AGENTS.md defines persona and local conventions for the agent.
+11:44:29.844 [boundedElastic-2] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:29.844 [boundedElastic-2] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:29.844 [boundedElastic-2] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-9742690390348744412\run-12060049579623460187, filesystem=ShellAwareOverlay, subagents=false]
+11:44:29.859 [boundedElastic-2] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:29.859 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:29.859 [boundedElastic-2] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:29.859 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:29.859 [boundedElastic-3] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-14692822046539548198\run-2671335916114784627. AGENTS.md defines persona and local conventions for the agent.
+11:44:29.859 [boundedElastic-2] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-14692822046539548198\run-472690062973885633. AGENTS.md defines persona and local conventions for the agent.
+11:44:29.862 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:29.862 [boundedElastic-3] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:29.862 [boundedElastic-2] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:29.862 [boundedElastic-3] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-14692822046539548198\run-2671335916114784627, filesystem=ShellAwareOverlay, subagents=false]
+11:44:29.862 [boundedElastic-2] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:29.862 [boundedElastic-2] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-14692822046539548198\run-472690062973885633, filesystem=ShellAwareOverlay, subagents=false]
+11:44:29.876 [boundedElastic-5] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:29.876 [boundedElastic-5] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:29.877 [boundedElastic-5] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-14692822046539548198\run-6354962565806018961. AGENTS.md defines persona and local conventions for the agent.
+11:44:29.878 [boundedElastic-5] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:29.878 [boundedElastic-5] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:29.878 [boundedElastic-5] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-14692822046539548198\run-6354962565806018961, filesystem=ShellAwareOverlay, subagents=false]
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.071 s -- in com.bizagent.poc.agentscope.HarnessLifecycleTest
+[INFO] Running com.bizagent.poc.agentscope.HarnessPermissionsTest
+11:44:29.899 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:29.900 [boundedElastic-4] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-4341372274103793122\run-15081223566215283120. AGENTS.md defines persona and local conventions for the agent.
+11:44:29.901 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:29.902 [boundedElastic-4] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 1 tool(s) remain: [queryInventory]
+11:44:29.902 [boundedElastic-4] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-4341372274103793122\run-15081223566215283120, filesystem=ShellAwareOverlay, subagents=false]
+11:44:29.910 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:29.911 [boundedElastic-3] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-4341372274103793122\run-2075542529363398883. AGENTS.md defines persona and local conventions for the agent.
+11:44:29.913 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:29.913 [boundedElastic-3] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 1 tool(s) remain: [queryInventory]
+11:44:29.914 [boundedElastic-3] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-4341372274103793122\run-2075542529363398883, filesystem=ShellAwareOverlay, subagents=false]
+11:44:29.974 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:29.975 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:29.975 [boundedElastic-4] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-2072334895046432807\run-7375392654923073661. AGENTS.md defines persona and local conventions for the agent.
+11:44:29.977 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:29.977 [boundedElastic-4] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:29.977 [boundedElastic-4] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-2072334895046432807\run-7375392654923073661, filesystem=ShellAwareOverlay, subagents=false]
+11:44:29.989 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:29.989 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:29.989 [boundedElastic-3] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-6394140963733509174\run-16894185003689139206. AGENTS.md defines persona and local conventions for the agent.
+11:44:29.990 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:29.990 [boundedElastic-3] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:29.990 [boundedElastic-3] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-6394140963733509174\run-16894185003689139206, filesystem=ShellAwareOverlay, subagents=false]
+11:44:30.003 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:30.003 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:30.004 [boundedElastic-4] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-12135841771492762352\run-13355651704741900722. AGENTS.md defines persona and local conventions for the agent.
+11:44:30.005 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:30.006 [boundedElastic-4] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:30.006 [boundedElastic-4] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-12135841771492762352\run-13355651704741900722, filesystem=ShellAwareOverlay, subagents=false]
+11:44:30.016 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:30.016 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:30.016 [boundedElastic-3] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-17942384904193342222\run-13732476683611512907. AGENTS.md defines persona and local conventions for the agent.
+11:44:30.017 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:30.017 [boundedElastic-3] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:30.017 [boundedElastic-3] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-17942384904193342222\run-13732476683611512907, filesystem=ShellAwareOverlay, subagents=false]
+11:44:30.029 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:30.029 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:30.029 [boundedElastic-4] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-3408492837932693985\run-5325824951541454760. AGENTS.md defines persona and local conventions for the agent.
+11:44:30.030 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:30.030 [boundedElastic-4] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:30.030 [boundedElastic-4] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-3408492837932693985\run-5325824951541454760, filesystem=ShellAwareOverlay, subagents=false]
+11:44:30.041 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:30.042 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:30.042 [boundedElastic-3] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-7008102145788484943\run-229798803315955584. AGENTS.md defines persona and local conventions for the agent.
+11:44:30.043 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:30.043 [boundedElastic-3] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:30.043 [boundedElastic-3] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-7008102145788484943\run-229798803315955584, filesystem=ShellAwareOverlay, subagents=false]
+11:44:30.052 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:30.052 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:30.052 [boundedElastic-4] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-12158075353385690774\run-475170312364814566. AGENTS.md defines persona and local conventions for the agent.
+11:44:30.054 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:30.055 [boundedElastic-4] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:30.055 [boundedElastic-4] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-12158075353385690774\run-475170312364814566, filesystem=ShellAwareOverlay, subagents=false]
+11:44:30.065 [boundedElastic-5] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:30.065 [boundedElastic-5] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:30.066 [boundedElastic-5] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-10128560225558432469\run-10163165686650809285. AGENTS.md defines persona and local conventions for the agent.
+11:44:30.066 [boundedElastic-5] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:30.067 [boundedElastic-5] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:30.067 [boundedElastic-5] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-10128560225558432469\run-10163165686650809285, filesystem=ShellAwareOverlay, subagents=false]
+11:44:30.077 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:30.077 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:30.078 [boundedElastic-3] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-15865209199521830330\run-6809949862646988398. AGENTS.md defines persona and local conventions for the agent.
+11:44:30.079 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:30.079 [boundedElastic-3] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:30.079 [boundedElastic-3] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-15865209199521830330\run-6809949862646988398, filesystem=ShellAwareOverlay, subagents=false]
+11:44:30.091 [boundedElastic-5] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:30.091 [boundedElastic-5] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:30.092 [boundedElastic-5] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-3872824144981988968\run-5246589232633895715. AGENTS.md defines persona and local conventions for the agent.
+11:44:30.092 [boundedElastic-5] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:30.093 [boundedElastic-5] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:30.093 [boundedElastic-5] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-3872824144981988968\run-5246589232633895715, filesystem=ShellAwareOverlay, subagents=false]
+11:44:30.102 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:30.102 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:30.103 [boundedElastic-4] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-2351962770239830191\run-242724411555658845. AGENTS.md defines persona and local conventions for the agent.
+11:44:30.104 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:30.104 [boundedElastic-4] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:30.104 [boundedElastic-4] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-2351962770239830191\run-242724411555658845, filesystem=ShellAwareOverlay, subagents=false]
+11:44:30.120 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:30.120 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:30.121 [boundedElastic-3] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-15341591246831255906\run-825103227986676585. AGENTS.md defines persona and local conventions for the agent.
+11:44:30.122 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:30.122 [boundedElastic-3] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:30.122 [boundedElastic-3] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-15341591246831255906\run-825103227986676585, filesystem=ShellAwareOverlay, subagents=false]
+11:44:30.153 [boundedElastic-5] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:30.153 [boundedElastic-5] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:30.153 [boundedElastic-5] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-9865612971786881297\run-17299608412061358959. AGENTS.md defines persona and local conventions for the agent.
+11:44:30.154 [boundedElastic-5] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:30.154 [boundedElastic-5] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:30.154 [boundedElastic-5] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-9865612971786881297\run-17299608412061358959, filesystem=ShellAwareOverlay, subagents=false]
+11:44:30.164 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:30.165 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:30.165 [boundedElastic-4] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-558586288111130658\run-3359105799477808347. AGENTS.md defines persona and local conventions for the agent.
+11:44:30.166 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:30.166 [boundedElastic-4] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:30.166 [boundedElastic-4] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-558586288111130658\run-3359105799477808347, filesystem=ShellAwareOverlay, subagents=false]
+11:44:30.185 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:30.185 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:30.186 [boundedElastic-3] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-2334325329339643247\run-10123576509636643464. AGENTS.md defines persona and local conventions for the agent.
+11:44:30.187 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:30.187 [boundedElastic-3] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:30.187 [boundedElastic-3] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-2334325329339643247\run-10123576509636643464, filesystem=ShellAwareOverlay, subagents=false]
+11:44:30.206 [boundedElastic-5] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:30.206 [boundedElastic-5] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:30.207 [boundedElastic-5] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-732639641073178525\run-12685790221787686211. AGENTS.md defines persona and local conventions for the agent.
+11:44:30.208 [boundedElastic-5] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:30.208 [boundedElastic-5] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:30.208 [boundedElastic-5] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-732639641073178525\run-12685790221787686211, filesystem=ShellAwareOverlay, subagents=false]
+11:44:30.227 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:30.227 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:30.228 [boundedElastic-4] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-2678954622609661404\run-6597188979814616165. AGENTS.md defines persona and local conventions for the agent.
+11:44:30.228 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:30.229 [boundedElastic-4] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:30.229 [boundedElastic-4] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-2678954622609661404\run-6597188979814616165, filesystem=ShellAwareOverlay, subagents=false]
+11:44:30.253 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:30.253 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:30.253 [boundedElastic-3] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-4220792922805370808\run-4112639399451229375. AGENTS.md defines persona and local conventions for the agent.
+11:44:30.254 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:30.254 [boundedElastic-3] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:30.254 [boundedElastic-3] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-4220792922805370808\run-4112639399451229375, filesystem=ShellAwareOverlay, subagents=false]
+11:44:30.267 [boundedElastic-5] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:30.267 [boundedElastic-5] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:30.267 [boundedElastic-5] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-11074798500956267426\run-14194870987309097067. AGENTS.md defines persona and local conventions for the agent.
+11:44:30.268 [boundedElastic-5] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:30.268 [boundedElastic-5] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:30.268 [boundedElastic-5] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-11074798500956267426\run-14194870987309097067, filesystem=ShellAwareOverlay, subagents=false]
+11:44:30.291 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:30.292 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:30.292 [boundedElastic-4] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-12512915237804582270\run-10472558047573542697. AGENTS.md defines persona and local conventions for the agent.
+11:44:30.293 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:30.293 [boundedElastic-4] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:30.293 [boundedElastic-4] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-12512915237804582270\run-10472558047573542697, filesystem=ShellAwareOverlay, subagents=false]
+11:44:30.305 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:30.305 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:30.307 [boundedElastic-3] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-5798979150403900467\run-15039957795128172126. AGENTS.md defines persona and local conventions for the agent.
+11:44:30.308 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:30.309 [boundedElastic-3] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:30.309 [boundedElastic-3] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-5798979150403900467\run-15039957795128172126, filesystem=ShellAwareOverlay, subagents=false]
+11:44:30.322 [boundedElastic-5] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:30.322 [boundedElastic-5] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:30.322 [boundedElastic-5] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-7459951155820246227\run-15896044692815284735. AGENTS.md defines persona and local conventions for the agent.
+11:44:30.324 [boundedElastic-5] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:30.324 [boundedElastic-5] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:30.324 [boundedElastic-5] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-7459951155820246227\run-15896044692815284735, filesystem=ShellAwareOverlay, subagents=false]
+11:44:30.335 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:30.335 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:30.336 [boundedElastic-4] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-1430674677614355609\run-16557192573422095975. AGENTS.md defines persona and local conventions for the agent.
+11:44:30.337 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:30.337 [boundedElastic-4] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:30.337 [boundedElastic-4] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-1430674677614355609\run-16557192573422095975, filesystem=ShellAwareOverlay, subagents=false]
+11:44:30.348 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:30.348 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:30.349 [boundedElastic-3] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-13820448407118283784\run-670471577819064447. AGENTS.md defines persona and local conventions for the agent.
+11:44:30.350 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:30.350 [boundedElastic-3] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:30.350 [boundedElastic-3] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-13820448407118283784\run-670471577819064447, filesystem=ShellAwareOverlay, subagents=false]
+11:44:30.362 [boundedElastic-5] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:30.362 [boundedElastic-5] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:30.362 [boundedElastic-5] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-9036684400314602589\run-8917658161476781807. AGENTS.md defines persona and local conventions for the agent.
+11:44:30.363 [boundedElastic-5] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:30.363 [boundedElastic-5] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:30.363 [boundedElastic-5] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-9036684400314602589\run-8917658161476781807, filesystem=ShellAwareOverlay, subagents=false]
+11:44:30.376 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:30.376 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:30.376 [boundedElastic-4] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-6056264784136630582\run-12092889538845671912. AGENTS.md defines persona and local conventions for the agent.
+11:44:30.377 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:30.378 [boundedElastic-4] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:30.378 [boundedElastic-4] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-6056264784136630582\run-12092889538845671912, filesystem=ShellAwareOverlay, subagents=false]
+11:44:30.392 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:30.393 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:30.393 [boundedElastic-3] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-12509195107654775851\run-3094458115921711623. AGENTS.md defines persona and local conventions for the agent.
+11:44:30.394 [boundedElastic-3] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:30.394 [boundedElastic-3] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:30.394 [boundedElastic-3] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-12509195107654775851\run-3094458115921711623, filesystem=ShellAwareOverlay, subagents=false]
+11:44:30.415 [boundedElastic-5] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:30.415 [boundedElastic-5] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:30.416 [boundedElastic-5] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-7388079311452869239\run-12441575556405657263. AGENTS.md defines persona and local conventions for the agent.
+11:44:30.417 [boundedElastic-5] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:30.417 [boundedElastic-5] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:30.417 [boundedElastic-5] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-7388079311452869239\run-12441575556405657263, filesystem=ShellAwareOverlay, subagents=false]
+[INFO] Tests run: 30, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.536 s -- in com.bizagent.poc.agentscope.HarnessPermissionsTest
+[INFO] Running com.bizagent.poc.agentscope.HarnessPositiveTest
+11:44:30.435 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:44:30.435 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:44:30.435 [boundedElastic-4] WARN io.agentscope.harness.agent.workspace.WorkspaceManager -- AGENTS.md not found in workspace: C:\Users\31603\AppData\Local\Temp\junit-2942017861129889868\run-15175331436558244049. AGENTS.md defines persona and local conventions for the agent.
+11:44:30.437 [boundedElastic-4] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:44:30.437 [boundedElastic-4] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 1 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:44:30.437 [boundedElastic-4] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-2942017861129889868\run-15175331436558244049, filesystem=ShellAwareOverlay, subagents=false]
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.071 s -- in com.bizagent.poc.agentscope.HarnessPositiveTest
+[INFO] Running com.bizagent.poc.agentscope.ProbeMvcTest
+11:44:30.624 [main] INFO org.springframework.test.context.support.AnnotationConfigContextLoaderUtils -- Could not detect default configuration classes for test class [com.bizagent.poc.agentscope.ProbeMvcTest]: ProbeMvcTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+11:44:30.729 [main] INFO org.springframework.boot.test.context.SpringBootTestContextBootstrapper -- Found @SpringBootConfiguration com.bizagent.poc.agentscope.AgentScopeBaselineApplication for test class com.bizagent.poc.agentscope.ProbeMvcTest
+11:44:30.801 [main] INFO org.springframework.test.context.support.AnnotationConfigContextLoaderUtils -- Could not detect default configuration classes for test class [com.bizagent.poc.agentscope.ProbeMvcTest]: ProbeMvcTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+11:44:30.802 [main] INFO org.springframework.boot.test.context.SpringBootTestContextBootstrapper -- Found @SpringBootConfiguration com.bizagent.poc.agentscope.AgentScopeBaselineApplication for test class com.bizagent.poc.agentscope.ProbeMvcTest
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.3)
+
+2026-11-27T11:44:31.094+08:00  INFO 14148 --- [bizagent-poc-02] [           main] c.bizagent.poc.agentscope.ProbeMvcTest   : Starting ProbeMvcTest using Java 21.0.12.1 with PID 14148 (started by 31603 in C:\Users\31603\Desktop\BizAgentAI\poc\poc-02-agentscope-baseline)
+2026-11-27T11:44:31.096+08:00  INFO 14148 --- [bizagent-poc-02] [           main] c.bizagent.poc.agentscope.ProbeMvcTest   : No active profile set, falling back to 1 default profile: "default"
+2026-11-27T11:44:31.996+08:00  INFO 14148 --- [bizagent-poc-02] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 0 (http)
+2026-11-27T11:44:32.009+08:00  INFO 14148 --- [bizagent-poc-02] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-11-27T11:44:32.009+08:00  INFO 14148 --- [bizagent-poc-02] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.27]
+2026-11-27T11:44:32.086+08:00  INFO 14148 --- [bizagent-poc-02] [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 971 ms
+2026-11-27T11:44:32.302+08:00  INFO 14148 --- [bizagent-poc-02] [           main] r$InitializeUserDetailsManagerConfigurer : Global AuthenticationManager configured with UserDetailsService bean with name fixtureLogins
+2026-11-27T11:44:32.823+08:00  INFO 14148 --- [bizagent-poc-02] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 61050 (http) with context path '/'
+2026-11-27T11:44:32.829+08:00  INFO 14148 --- [bizagent-poc-02] [           main] c.bizagent.poc.agentscope.ProbeMvcTest   : Started ProbeMvcTest in 1.994 seconds (process running for 6.686)
+Mockito is currently self-attaching to enable the inline-mock-maker. This will no longer work in future releases of the JDK. Please add Mockito as an agent to your build as described in Mockito's documentation: https://javadoc.io/doc/org.mockito/mockito-core/latest/org.mockito/org/mockito/Mockito.html#0.3
+OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+WARNING: A Java agent has been loaded dynamically (C:\Users\31603\Desktop\BizAgentAI\poc\poc-02-agentscope-baseline\target\maven-repository\net\bytebuddy\byte-buddy-agent\1.18.17\byte-buddy-agent-1.18.17.jar)
+WARNING: If a serviceability tool is in use, please run with -XX:+EnableDynamicAgentLoading to hide this warning
+WARNING: If a serviceability tool is not in use, please run with -Djdk.instrument.traceUsage for more information
+WARNING: Dynamic loading of agents will be disallowed by default in a future release
+2026-11-27T11:44:33.440+08:00  WARN 14148 --- [bizagent-poc-02] [oundedElastic-5] i.a.h.agent.workspace.WorkspaceManager   : AGENTS.md not found in workspace: C:\Users\31603\Desktop\BizAgentAI\poc\poc-02-agentscope-baseline\target\harness-workspaces\run-2834105798857784487. AGENTS.md defines persona and local conventions for the agent.
+2026-11-27T11:44:33.613+08:00  INFO 14148 --- [bizagent-poc-02] [1-auto-1-exec-1] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-11-27T11:44:33.614+08:00  INFO 14148 --- [bizagent-poc-02] [1-auto-1-exec-1] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-11-27T11:44:33.615+08:00  INFO 14148 --- [bizagent-poc-02] [1-auto-1-exec-1] o.s.web.servlet.DispatcherServlet        : Completed initialization in 0 ms
+POC-02 runtime: Jackson SDK 2.21.8, MVC 3.1.8, Java 21
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.631 s -- in com.bizagent.poc.agentscope.ProbeMvcTest
+[INFO] 
+[INFO] Results:
+[INFO] 
+[INFO] Tests run: 39, Failures: 0, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] 
+[INFO] --- jar:3.5.1:jar (default-jar) @ poc-02-agentscope-baseline ---
+[INFO] 
+[INFO] --- spring-boot:4.1.3:repackage (repackage) @ poc-02-agentscope-baseline ---
+[INFO] Replacing main artifact C:\Users\31603\Desktop\BizAgentAI\poc\poc-02-agentscope-baseline\target\poc-02-agentscope-baseline-0.1.0-SNAPSHOT.jar with repackaged archive, adding nested dependencies in BOOT-INF/.
+[INFO] The original artifact has been renamed to C:\Users\31603\Desktop\BizAgentAI\poc\poc-02-agentscope-baseline\target\poc-02-agentscope-baseline-0.1.0-SNAPSHOT.jar.original
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  13.605 s
+[INFO] Finished at: 2026-11-27T11:44:35+08:00
+[INFO] ------------------------------------------------------------------------

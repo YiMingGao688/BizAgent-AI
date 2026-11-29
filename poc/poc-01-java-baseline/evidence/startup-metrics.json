@@ -1,0 +1,13 @@
+{
+  "runId": "fe1b3b2d5a5e",
+  "timestampAsiaShanghai": "2026-11-27T11:05:10.4593382+08:00",
+  "httpPort": 18080,
+  "databasePort": 13306,
+  "applicationPid": 20284,
+  "jvmFlags": "-Xms64m -Xmx384m",
+  "springStartupSeconds": 7.732,
+  "processToHttpReadySeconds": 9.484,
+  "workingSetMiB": 281.74,
+  "peakWorkingSetMiB": 311.31,
+  "privateMemoryMiB": 351.52
+}

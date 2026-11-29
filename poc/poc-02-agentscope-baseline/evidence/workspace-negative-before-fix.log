@@ -1,0 +1,238 @@
+[INFO] Error stacktraces are turned on.
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] ------------< com.bizagent.poc:poc-02-agentscope-baseline >-------------
+[INFO] Building poc-02-agentscope-baseline 0.1.0-SNAPSHOT
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- resources:3.5.0:resources (default-resources) @ poc-02-agentscope-baseline ---
+[INFO] Copying 1 resource from src\main\resources to target\classes
+[INFO] Copying 0 resource from src\main\resources to target\classes
+[INFO] 
+[INFO] --- compiler:3.15.0:compile (default-compile) @ poc-02-agentscope-baseline ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 9 source files with javac [debug parameters release 21] to target\classes
+[INFO] 
+[INFO] --- resources:3.5.0:testResources (default-testResources) @ poc-02-agentscope-baseline ---
+[INFO] skip non existing resourceDirectory C:\Users\31603\Desktop\BizAgentAI\poc\poc-02-agentscope-baseline\src\test\resources
+[INFO] 
+[INFO] --- compiler:3.15.0:testCompile (default-testCompile) @ poc-02-agentscope-baseline ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 5 source files with javac [debug parameters release 21] to target\test-classes
+[INFO] 
+[INFO] --- surefire:3.5.6:test (default-test) @ poc-02-agentscope-baseline ---
+[INFO] Surefire report directory: C:\Users\31603\Desktop\BizAgentAI\poc\poc-02-agentscope-baseline\target\surefire-reports
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO] 
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running com.bizagent.poc.agentscope.HarnessPermissionsTest
+11:34:47.570 [main] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'queryInventory' in group 'ungrouped'
+11:34:47.572 [main] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'querySalesStatistics' in group 'ungrouped'
+11:34:47.746 [main] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'wait_async_results' in group 'ungrouped'
+11:34:47.749 [main] INFO io.agentscope.core.skill.repository.FileSystemSkillRepository -- FileSystemSkillRepository initialized [baseDir=C:\Users\31603\AppData\Local\Temp\junit-6865257546986377222\skills, lazy=false]
+11:34:47.797 [main] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'load_skill_through_path' in group 'ungrouped'
+11:34:47.798 [main] INFO io.agentscope.harness.agent.tools.ToolFilter -- tools.json filter applied: removed 2 tool(s); 2 tool(s) remain: [queryInventory, querySalesStatistics]
+11:34:47.798 [main] INFO io.agentscope.harness.agent.HarnessAgent -- HarnessAgent 'poc-02-readonly' built [workspace=C:\Users\31603\AppData\Local\Temp\junit-6865257546986377222, filesystem=ShellAwareOverlay, subagents=false]
+11:34:47.865 [main] INFO io.agentscope.core.tool.Toolkit -- Registered tool 'load_skill_through_path' in group 'ungrouped'
+[ERROR] Tests run: 1, Failures: 0, Errors: 1, Skipped: 0, Time elapsed: 0.934 s <<< FAILURE! -- in com.bizagent.poc.agentscope.HarnessPermissionsTest
+[ERROR] com.bizagent.poc.agentscope.HarnessPermissionsTest.disabledWorkspaceFeaturesDoNotLoadPromptSkillOrSubagent -- Time elapsed: 0.905 s <<< ERROR!
+java.lang.IllegalStateException: Controlled diagnostic: offending schema=load_skill_through_path actual schemas=[querySalesStatistics, load_skill_through_path, queryInventory] prior names=[querySalesStatistics, load_skill_through_path] additional=null
+	at com.bizagent.poc.agentscope.ProbeRunner$AuthorizedModel.lambda$stream$0(ProbeRunner.java:185)
+	at reactor.core.publisher.FluxDefer.subscribe(FluxDefer.java:47)
+	at reactor.core.publisher.Flux.subscribe(Flux.java:8888)
+	at reactor.core.publisher.FluxConcatArray$ConcatArraySubscriber.onComplete(FluxConcatArray.java:242)
+	at reactor.core.publisher.FluxConcatArray.subscribe(FluxConcatArray.java:79)
+	at reactor.core.publisher.InternalFluxOperator.subscribe(InternalFluxOperator.java:67)
+	at reactor.core.publisher.FluxDefer.subscribe(FluxDefer.java:55)
+	at reactor.core.publisher.Flux.subscribe(Flux.java:8888)
+	at reactor.core.publisher.FluxConcatArray$ConcatArraySubscriber.onComplete(FluxConcatArray.java:242)
+	at reactor.core.publisher.FluxConcatArray.subscribe(FluxConcatArray.java:79)
+	at reactor.core.publisher.FluxDefer.subscribe(FluxDefer.java:55)
+	at reactor.core.publisher.Flux.subscribe(Flux.java:8888)
+	at reactor.core.publisher.MonoFlatMapMany$FlatMapManyMain.onNext(MonoFlatMapMany.java:197)
+	at reactor.core.publisher.MonoZip$ZipCoordinator.signal(MonoZip.java:296)
+	at reactor.core.publisher.MonoZip$ZipInner.onNext(MonoZip.java:479)
+	at reactor.core.publisher.Operators$ScalarSubscription.request(Operators.java:2564)
+	at reactor.core.publisher.MonoZip$ZipInner.onSubscribe(MonoZip.java:471)
+	at reactor.core.publisher.FluxFlatMap.trySubscribeScalarMap(FluxFlatMap.java:193)
+	at reactor.core.publisher.MonoFlatMap.subscribeOrReturn(MonoFlatMap.java:53)
+	at reactor.core.publisher.InternalMonoOperator.subscribe(InternalMonoOperator.java:62)
+	at reactor.core.publisher.MonoZip$ZipCoordinator.request(MonoZip.java:219)
+	at reactor.core.publisher.MonoFlatMapMany$FlatMapManyMain.onSubscribe(MonoFlatMapMany.java:142)
+	at reactor.core.publisher.MonoZip.subscribe(MonoZip.java:129)
+	at reactor.core.publisher.InternalFluxOperator.subscribe(InternalFluxOperator.java:67)
+	at reactor.core.publisher.FluxDeferContextual.subscribe(FluxDeferContextual.java:58)
+	at reactor.core.publisher.Flux.subscribe(Flux.java:8888)
+	at reactor.core.publisher.MonoIgnoreThen$ThenIgnoreMain.subscribeNext(MonoIgnoreThen.java:268)
+	at reactor.core.publisher.MonoIgnoreThen.subscribe(MonoIgnoreThen.java:51)
+	at reactor.core.publisher.MonoFlatMap$FlatMapMain.onNext(MonoFlatMap.java:165)
+	at reactor.core.publisher.MonoIgnoreThen$ThenIgnoreMain.complete(MonoIgnoreThen.java:297)
+	at reactor.core.publisher.MonoIgnoreThen$ThenIgnoreMain.onNext(MonoIgnoreThen.java:191)
+	at reactor.core.publisher.MonoIgnoreThen$ThenIgnoreMain.subscribeNext(MonoIgnoreThen.java:240)
+	at reactor.core.publisher.MonoIgnoreThen$ThenIgnoreMain.onComplete(MonoIgnoreThen.java:207)
+	at reactor.core.publisher.Operators.complete(Operators.java:137)
+	at reactor.core.publisher.MonoEmpty.subscribe(MonoEmpty.java:46)
+	at reactor.core.publisher.MonoDefer.subscribe(MonoDefer.java:54)
+	at reactor.core.publisher.Mono.subscribe(Mono.java:4569)
+	at reactor.core.publisher.MonoIgnoreThen$ThenIgnoreMain.subscribeNext(MonoIgnoreThen.java:268)
+	at reactor.core.publisher.MonoIgnoreThen.subscribe(MonoIgnoreThen.java:51)
+	at reactor.core.publisher.InternalMonoOperator.subscribe(InternalMonoOperator.java:75)
+	at reactor.core.publisher.MonoDeferContextual.subscribe(MonoDeferContextual.java:56)
+	at reactor.core.publisher.MonoFlatMap$FlatMapMain.onNext(MonoFlatMap.java:165)
+	at reactor.core.publisher.FluxMap$MapSubscriber.onNext(FluxMap.java:122)
+	at reactor.core.publisher.MonoIgnoreThen$ThenIgnoreMain.complete(MonoIgnoreThen.java:297)
+	at reactor.core.publisher.MonoIgnoreThen$ThenIgnoreMain.onNext(MonoIgnoreThen.java:191)
+	at reactor.core.publisher.MonoIgnoreThen$ThenIgnoreMain.subscribeNext(MonoIgnoreThen.java:240)
+	at reactor.core.publisher.MonoIgnoreThen$ThenIgnoreMain.onComplete(MonoIgnoreThen.java:207)
+	at reactor.core.publisher.FluxPeekFuseable$PeekFuseableSubscriber.onComplete(FluxPeekFuseable.java:278)
+	at reactor.core.publisher.FluxMapFuseable$MapFuseableSubscriber.onComplete(FluxMapFuseable.java:153)
+	at reactor.core.publisher.FluxFilterFuseable$FilterFuseableSubscriber.onComplete(FluxFilterFuseable.java:172)
+	at reactor.core.publisher.MonoFlatMap$FlatMapMain.onNext(MonoFlatMap.java:159)
+	at reactor.core.publisher.MonoFlatMap$FlatMapMain.onNext(MonoFlatMap.java:158)
+	at reactor.core.publisher.MonoFlatMap$FlatMapMain.onNext(MonoFlatMap.java:158)
+	at reactor.core.publisher.Operators$ScalarSubscription.request(Operators.java:2564)
+	at reactor.core.publisher.MonoFlatMap$FlatMapMain.request(MonoFlatMap.java:194)
+	at reactor.core.publisher.MonoFlatMap$FlatMapMain.request(MonoFlatMap.java:194)
+	at reactor.core.publisher.MonoFlatMap$FlatMapMain.request(MonoFlatMap.java:194)
+	at reactor.core.publisher.FluxFilterFuseable$FilterFuseableSubscriber.request(FluxFilterFuseable.java:191)
+	at reactor.core.publisher.FluxMapFuseable$MapFuseableSubscriber.request(FluxMapFuseable.java:172)
+	at reactor.core.publisher.FluxPeekFuseable$PeekFuseableSubscriber.request(FluxPeekFuseable.java:144)
+	at reactor.core.publisher.MonoIgnoreThen$ThenIgnoreMain.onSubscribe(MonoIgnoreThen.java:135)
+	at reactor.core.publisher.FluxPeekFuseable$PeekFuseableSubscriber.onSubscribe(FluxPeekFuseable.java:178)
+	at reactor.core.publisher.FluxMapFuseable$MapFuseableSubscriber.onSubscribe(FluxMapFuseable.java:96)
+	at reactor.core.publisher.FluxFilterFuseable$FilterFuseableSubscriber.onSubscribe(FluxFilterFuseable.java:87)
+	at reactor.core.publisher.MonoFlatMap$FlatMapMain.onSubscribe(MonoFlatMap.java:117)
+	at reactor.core.publisher.MonoFlatMap$FlatMapMain.onSubscribe(MonoFlatMap.java:117)
+	at reactor.core.publisher.MonoFlatMap$FlatMapMain.onSubscribe(MonoFlatMap.java:117)
+	at reactor.core.publisher.FluxFlatMap.trySubscribeScalarMap(FluxFlatMap.java:193)
+	at reactor.core.publisher.MonoFlatMap.subscribeOrReturn(MonoFlatMap.java:53)
+	at reactor.core.publisher.Mono.subscribe(Mono.java:4553)
+	at reactor.core.publisher.MonoIgnoreThen$ThenIgnoreMain.subscribeNext(MonoIgnoreThen.java:268)
+	at reactor.core.publisher.MonoIgnoreThen.subscribe(MonoIgnoreThen.java:51)
+	at reactor.core.publisher.InternalMonoOperator.subscribe(InternalMonoOperator.java:75)
+	at reactor.core.publisher.MonoDefer.subscribe(MonoDefer.java:54)
+	at reactor.core.publisher.InternalMonoOperator.subscribe(InternalMonoOperator.java:75)
+	at reactor.core.publisher.MonoIgnoreThen$ThenIgnoreMain.subscribeNext(MonoIgnoreThen.java:244)
+	at reactor.core.publisher.MonoIgnoreThen.subscribe(MonoIgnoreThen.java:51)
+	at reactor.core.publisher.InternalMonoOperator.subscribe(InternalMonoOperator.java:75)
+	at reactor.core.publisher.MonoDefer.subscribe(MonoDefer.java:54)
+	at reactor.core.publisher.Flux.subscribe(Flux.java:8888)
+	at reactor.core.publisher.FluxConcatArray$ConcatArraySubscriber.onComplete(FluxConcatArray.java:242)
+	at reactor.core.publisher.FluxConcatArray.subscribe(FluxConcatArray.java:79)
+	at reactor.core.publisher.InternalMonoOperator.subscribe(InternalMonoOperator.java:75)
+	at reactor.core.publisher.MonoDeferContextual.subscribe(MonoDeferContextual.java:56)
+	at reactor.core.publisher.MonoUsing.subscribe(MonoUsing.java:109)
+	at reactor.core.publisher.Mono.subscribe(Mono.java:4569)
+	at reactor.core.publisher.Mono.subscribeWith(Mono.java:4634)
+	at reactor.core.publisher.Mono.subscribe(Mono.java:4535)
+	at reactor.core.publisher.Mono.subscribe(Mono.java:4471)
+	at reactor.core.publisher.Mono.subscribe(Mono.java:4443)
+	at io.agentscope.core.ReActAgent.lambda$buildAgentStream$18(ReActAgent.java:1112)
+	at reactor.core.publisher.FluxCreate.subscribe(FluxCreate.java:97)
+	at reactor.core.publisher.FluxUsing.subscribe(FluxUsing.java:108)
+	at reactor.core.publisher.FluxDefer.subscribe(FluxDefer.java:55)
+	at reactor.core.publisher.Flux.subscribe(Flux.java:8888)
+	at reactor.core.publisher.FluxConcatArray$ConcatArraySubscriber.onComplete(FluxConcatArray.java:242)
+	at reactor.core.publisher.FluxConcatArray.subscribe(FluxConcatArray.java:79)
+	at reactor.core.publisher.InternalFluxOperator.subscribe(InternalFluxOperator.java:67)
+	at reactor.core.publisher.FluxDefer.subscribe(FluxDefer.java:55)
+	at reactor.core.publisher.Mono.subscribe(Mono.java:4569)
+	at reactor.core.publisher.Mono.block(Mono.java:1799)
+	at com.bizagent.poc.agentscope.HarnessPermissionsTest.disabledWorkspaceFeaturesDoNotLoadPromptSkillOrSubagent(HarnessPermissionsTest.java:175)
+	Suppressed: java.lang.Exception: #block terminated with an error
+		at reactor.core.publisher.BlockingSingleSubscriber.blockingGet(BlockingSingleSubscriber.java:145)
+		at reactor.core.publisher.Mono.block(Mono.java:1800)
+		... 1 more
+Caused by: com.bizagent.poc.agentscope.ProbeRun$Rejected: MODEL_SCHEMA_MISMATCH
+	at com.bizagent.poc.agentscope.ProbeRun.reject(ProbeRun.java:174)
+	... 102 more
+
+[INFO] 
+[INFO] Results:
+[INFO] 
+[ERROR] Errors: 
+[ERROR]   HarnessPermissionsTest.disabledWorkspaceFeaturesDoNotLoadPromptSkillOrSubagent:175 ? IllegalState Controlled diagnostic: offending schema=load_skill_through_path actual schemas=[querySalesStatistics, load_skill_through_path, queryInventory] prior names=[querySalesStatistics, load_skill_through_path] additional=null
+[INFO] 
+[ERROR] Tests run: 1, Failures: 0, Errors: 1, Skipped: 0
+[INFO] 
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  7.391 s
+[INFO] Finished at: 2026-11-27T11:34:48+08:00
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project poc-02-agentscope-baseline: 
+[ERROR] 
+[ERROR] See C:\Users\31603\Desktop\BizAgentAI\poc\poc-02-agentscope-baseline\target\surefire-reports for the individual test results.
+[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.
+[ERROR] -> [Help 1]
+org.apache.maven.lifecycle.LifecycleExecutionException: Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project poc-02-agentscope-baseline: 
+
+See C:\Users\31603\Desktop\BizAgentAI\poc\poc-02-agentscope-baseline\target\surefire-reports for the individual test results.
+See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.
+    at org.apache.maven.lifecycle.internal.MojoExecutor.doExecute2 (MojoExecutor.java:333)
+    at org.apache.maven.lifecycle.internal.MojoExecutor.doExecute (MojoExecutor.java:316)
+    at org.apache.maven.lifecycle.internal.MojoExecutor.execute (MojoExecutor.java:212)
+    at org.apache.maven.lifecycle.internal.MojoExecutor.execute (MojoExecutor.java:174)
+    at org.apache.maven.lifecycle.internal.MojoExecutor.access$000 (MojoExecutor.java:75)
+    at org.apache.maven.lifecycle.internal.MojoExecutor$1.run (MojoExecutor.java:162)
+    at org.apache.maven.plugin.DefaultMojosExecutionStrategy.execute (DefaultMojosExecutionStrategy.java:39)
+    at org.apache.maven.lifecycle.internal.MojoExecutor.execute (MojoExecutor.java:159)
+    at org.apache.maven.lifecycle.internal.LifecycleModuleBuilder.buildProject (LifecycleModuleBuilder.java:105)
+    at org.apache.maven.lifecycle.internal.LifecycleModuleBuilder.buildProject (LifecycleModuleBuilder.java:73)
+    at org.apache.maven.lifecycle.internal.builder.singlethreaded.SingleThreadedBuilder.build (SingleThreadedBuilder.java:53)
+    at org.apache.maven.lifecycle.internal.LifecycleStarter.execute (LifecycleStarter.java:118)
+    at org.apache.maven.DefaultMaven.doExecute (DefaultMaven.java:261)
+    at org.apache.maven.DefaultMaven.doExecute (DefaultMaven.java:173)
+    at org.apache.maven.DefaultMaven.execute (DefaultMaven.java:101)
+    at org.apache.maven.cli.MavenCli.execute (MavenCli.java:919)
+    at org.apache.maven.cli.MavenCli.doMain (MavenCli.java:285)
+    at org.apache.maven.cli.MavenCli.main (MavenCli.java:207)
+    at jdk.internal.reflect.DirectMethodHandleAccessor.invoke (DirectMethodHandleAccessor.java:103)
+    at java.lang.reflect.Method.invoke (Method.java:580)
+    at org.codehaus.plexus.classworlds.launcher.Launcher.launchEnhanced (Launcher.java:255)
+    at org.codehaus.plexus.classworlds.launcher.Launcher.launch (Launcher.java:201)
+    at org.codehaus.plexus.classworlds.launcher.Launcher.mainWithExitCode (Launcher.java:361)
+    at org.codehaus.plexus.classworlds.launcher.Launcher.main (Launcher.java:314)
+Caused by: org.apache.maven.plugin.MojoFailureException: 
+
+See C:\Users\31603\Desktop\BizAgentAI\poc\poc-02-agentscope-baseline\target\surefire-reports for the individual test results.
+See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.
+    at org.apache.maven.plugin.surefire.SurefireHelper.throwException (SurefireHelper.java:247)
+    at org.apache.maven.plugin.surefire.SurefireHelper.reportExecution (SurefireHelper.java:159)
+    at org.apache.maven.plugin.surefire.SurefireMojo.handleSummary (SurefireMojo.java:556)
+    at org.apache.maven.plugin.surefire.AbstractSurefireMojo.executeAfterPreconditionsChecked (AbstractSurefireMojo.java:1166)
+    at org.apache.maven.plugin.surefire.AbstractSurefireMojo.execute (AbstractSurefireMojo.java:988)
+    at org.apache.maven.plugin.DefaultBuildPluginManager.executeMojo (DefaultBuildPluginManager.java:126)
+    at org.apache.maven.lifecycle.internal.MojoExecutor.doExecute2 (MojoExecutor.java:328)
+    at org.apache.maven.lifecycle.internal.MojoExecutor.doExecute (MojoExecutor.java:316)
+    at org.apache.maven.lifecycle.internal.MojoExecutor.execute (MojoExecutor.java:212)
+    at org.apache.maven.lifecycle.internal.MojoExecutor.execute (MojoExecutor.java:174)
+    at org.apache.maven.lifecycle.internal.MojoExecutor.access$000 (MojoExecutor.java:75)
+    at org.apache.maven.lifecycle.internal.MojoExecutor$1.run (MojoExecutor.java:162)
+    at org.apache.maven.plugin.DefaultMojosExecutionStrategy.execute (DefaultMojosExecutionStrategy.java:39)
+    at org.apache.maven.lifecycle.internal.MojoExecutor.execute (MojoExecutor.java:159)
+    at org.apache.maven.lifecycle.internal.LifecycleModuleBuilder.buildProject (LifecycleModuleBuilder.java:105)
+    at org.apache.maven.lifecycle.internal.LifecycleModuleBuilder.buildProject (LifecycleModuleBuilder.java:73)
+    at org.apache.maven.lifecycle.internal.builder.singlethreaded.SingleThreadedBuilder.build (SingleThreadedBuilder.java:53)
+    at org.apache.maven.lifecycle.internal.LifecycleStarter.execute (LifecycleStarter.java:118)
+    at org.apache.maven.DefaultMaven.doExecute (DefaultMaven.java:261)
+    at org.apache.maven.DefaultMaven.doExecute (DefaultMaven.java:173)
+    at org.apache.maven.DefaultMaven.execute (DefaultMaven.java:101)
+    at org.apache.maven.cli.MavenCli.execute (MavenCli.java:919)
+    at org.apache.maven.cli.MavenCli.doMain (MavenCli.java:285)
+    at org.apache.maven.cli.MavenCli.main (MavenCli.java:207)
+    at jdk.internal.reflect.DirectMethodHandleAccessor.invoke (DirectMethodHandleAccessor.java:103)
+    at java.lang.reflect.Method.invoke (Method.java:580)
+    at org.codehaus.plexus.classworlds.launcher.Launcher.launchEnhanced (Launcher.java:255)
+    at org.codehaus.plexus.classworlds.launcher.Launcher.launch (Launcher.java:201)
+    at org.codehaus.plexus.classworlds.launcher.Launcher.mainWithExitCode (Launcher.java:361)
+    at org.codehaus.plexus.classworlds.launcher.Launcher.main (Launcher.java:314)
+[ERROR] 
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException

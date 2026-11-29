@@ -1,0 +1,370 @@
+package com.bizagent.agent.service;
+
+import com.bizagent.agent.dto.AgentAnswer;
+import com.bizagent.agent.mcp.SupplierContract;
+import com.bizagent.business.api.query.BusinessQueries;
+import com.bizagent.agent.dto.ConversationViews.Conversation;
+import com.bizagent.agent.dto.ConversationViews.Task;
+import com.bizagent.agent.dto.ConversationViews.TaskStatus;
+import com.bizagent.agent.dto.ConversationViews.ToolStep;
+import com.bizagent.agent.dto.ConversationViews.TurnContext;
+import com.bizagent.agent.mapper.ConversationMapper;
+import com.bizagent.agent.mapper.ConversationMapper.Owner;
+import com.bizagent.agent.mapper.ConversationMapper.TaskRow;
+import com.bizagent.business.api.query.BusinessQueries;
+import com.bizagent.common.error.InvalidRequestException;
+import com.bizagent.iam.api.IamRequestAccess;
+import com.bizagent.iam.api.IamSession;
+import com.bizagent.knowledge.api.KnowledgeQueries;
+import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.util.HashSet;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+/** 在 MySQL 维护会话所有权、消息、任务状态和有限的可重放工具记录。 */
+@Service
+@Profile("local & !demo & !prod & !production")
+public class AgentConversationStore {
+    private static final TypeReference<List<ToolStep>> STEPS = new TypeReference<>() {};
+    private final ConversationMapper mapper;
+    private final JsonMapper json;
+    private final KnowledgeQueries knowledge;
+
+    AgentConversationStore(ConversationMapper mapper, JsonMapper json, KnowledgeQueries knowledge) {
+        this.mapper = mapper;
+        this.json = json;
+        this.knowledge = knowledge;
+    }
+
+    /**
+     * 捕获当前真实用户与店铺。请求中的范围只用于识别跨标签页错配。
+     *
+     * @param recheck IAM 提供的原 Session 复核入口
+     * @param tenantId 页面预期租户
+     * @param shopId 页面预期店铺
+     * @return 服务端绑定范围和供长任务使用的复核能力
+     * @throws AccessDeniedException 无当前经营权限或页面范围错配
+     */
+    public static Scope bind(IamRequestAccess recheck, long tenantId, long shopId) {
+        var initial = recheck.current();
+        initial.requireShop(IamSession.DASHBOARD_READ, tenantId, shopId);
+        return new Scope(initial, recheck);
+    }
+
+    /**
+     * 读取当前用户在已选店铺的会话列表，交付前再次检查权限。
+     *
+     * @param scope 服务端已绑定的请求范围
+     * @param offset 按最近活动倒序分页的起点
+     * @return 当前可见的会话条目，最多 40 项
+     * @throws AccessDeniedException 已失去当前范围的读取权限
+     */
+    public List<Conversation> list(Scope scope, int offset) {
+        var rows = mapper.list(scope.owner(), checkedOffset(offset));
+        scope.check(false);
+        return rows;
+    }
+
+    /**
+     * 在当前真实范围内创建空会话。
+     *
+     * @param scope 服务端绑定的用户及店铺
+     * @return 新会话的 ID、默认标题和更新时间
+     * @throws AccessDeniedException 提交前授权失效
+     */
+    public Conversation create(Scope scope) {
+        scope.check(false);
+        String id = UUID.randomUUID().toString();
+        mapper.create(scope.owner(), id, "新对话");
+        return find(scope, id);
+    }
+
+    /**
+     * 修改唯一归属会话的标题及活动时间。
+     *
+     * @param scope 服务端绑定的用户及店铺
+     * @param id 目标会话
+     * @param title 1 至 80 字的标题
+     * @return 修改后的会话条目
+     * @throws InvalidRequestException 标题长度非法
+     * @throws ResponseStatusException 会话已删除或不在当前范围内
+     * @throws AccessDeniedException 当前经营权限失效
+     */
+    public Conversation rename(Scope scope, String id, String title) {
+        scope.check(false);
+        String value = requireText(title, 80, "请输入 1 至 80 字的会话名称。");
+        if (mapper.rename(scope.owner(), id, value) == 0) throw missing();
+        return find(scope, id);
+    }
+
+    /**
+     * 删除当前范围内的历史会话及关联消息。活跃任务需要先结束。
+     *
+     * @param scope 服务端绑定的用户及店铺
+     * @param id 目标会话
+     * @throws ResponseStatusException 会话不可见或仍有任务在执行
+     * @throws AccessDeniedException 当前经营权限失效
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void delete(Scope scope, String id) {
+        lock(scope, id);
+        if (mapper.active(id) != null) throw busyConversation();
+        scope.check(false);
+        mapper.delete(scope.owner(), id);
+    }
+
+    /**
+     * 读取会话最近的消息与任务状态，逐次排除超出当前工具权限的历史结果。
+     *
+     * @param scope 服务端绑定的用户及店铺
+     * @param id 目标会话
+     * @param offset 从最新一轮向前翻页的起点
+     * @return 已授权的问答对、任务状态和工具进度，最新在前
+     * @throws ResponseStatusException 会话不可见
+     * @throws AccessDeniedException 查询过程中权限发生变化
+     */
+    public List<Task> history(Scope scope, String id, int offset) {
+        find(scope, id);
+        boolean inventory = scope.hasInventory();
+        var rows = mapper.history(scope.owner(), id, inventory, checkedOffset(offset));
+        var current = scope.check(inventory);
+        return rows.stream().map(row -> snapshot(row).task())
+                .filter(task -> visibleKnowledge(current, task.result(), task.steps())).toList();
+    }
+
+    /** 受理时在一个事务中创建任务和用户消息。客户端重发相同问题时返回原任务。 */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    Submission submit(Scope scope, String id, String key, String question, AgentAnswer.ModelState model, String requested) {
+        String trimmed = requireText(question, 400, "请输入 1 至 400 字的经营问题。");
+        lock(scope, id);
+        var existing = mapper.submission(scope.owner(), id, key);
+        if (existing != null) {
+            var replay = snapshot(existing);
+            requireDelivery(scope, replay);
+            if (!existing.question().equals(trimmed) || !java.util.Objects.equals(existing.requestedModel(), requested)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "同一提交标识对应了不同的问题或模型。");
+            }
+            return new Submission(replay.task(), false);
+        }
+        if (mapper.active(id) != null) throw busyConversation();
+        scope.check(scope.hasInventory());
+        String taskId = UUID.randomUUID().toString();
+        mapper.submit(taskId, id, key, model.mode(), model.name(), scope.hasInventory(), requested);
+        mapper.message(taskId, "USER", trimmed);
+        mapper.touch(id);
+        return new Submission(snapshot(mapper.task(scope.owner(), taskId)).task(), true);
+    }
+
+    /** 读取当前范围内的任务，并将数据库快照投影成可重放的序列。 */
+    Snapshot load(Scope scope, String id) {
+        var item = poll(scope, id);
+        requireDelivery(scope, item);
+        return item;
+    }
+
+    /** 任务历史和已连接的 SSE 每次交付均复核所用知识引用。 */
+    void requireDelivery(Scope scope, Snapshot item) {
+        var current = scope.check(item.inventoryScope());
+        checkKnowledge(current, item.task().result(), item.task().steps());
+    }
+
+    /** 订阅轮询仅查归属行，真正发出事件前还需核验当前 IAM。 */
+    Snapshot poll(Scope scope, String id) {
+        var row = mapper.task(scope.owner(), id);
+        if (row == null) throw missing();
+        return snapshot(row);
+    }
+
+    /** 仅提取仍获授权的查询对象、窗口、焦点及单一知识话题。每轮重新查事实及知识引用。 */
+    TurnContext memory(Scope scope, String id) {
+        var row = mapper.latestAnswer(scope.owner(), id);
+        var current = scope.check(scope.hasInventory());
+        if (row == null || row.answer() == null || row.inventoryScope() && !scope.hasInventory()) {
+            return TurnContext.EMPTY;
+        }
+        var answer = json.readTree(row.answer());
+        if (!visibleKnowledge(current, answer, List.of())) return TurnContext.EMPTY;
+        var facts = answer.path("evidence");
+        var skus = new HashSet<String>();
+        var windows = new HashSet<Integer>();
+        var topics = new HashSet<String>();
+        for (var fact : facts) {
+            var args = fact.path("arguments");
+            var sku = args.path("sku");
+            if (sku.isString() && sku.asString().matches("[A-Z0-9][A-Z0-9._-]{0,39}")) {
+                skus.add(sku.asString());
+            }
+            var days = args.path("days");
+            if (days.isIntegralNumber() && days.asInt() >= 1 && days.asInt() <= 30) {
+                windows.add(days.asInt());
+            }
+            var query = args.path("query");
+            if ("searchKnowledge".equals(fact.path("tool").asText()) && query.isString() && query.asString().length() <= 400
+                    && !fact.path("data").path("knowledge").path("references").isEmpty()) topics.add(query.asString());
+        }
+        return new TurnContext(skus.size() == 1 ? skus.iterator().next() : null,
+                windows.size() == 1 ? windows.iterator().next() : null, verifiedFocus(answer),
+                topics.size() == 1 ? topics.iterator().next() : null);
+    }
+
+    /** 仅信任应用枚举和已答复状态，忽略旧结构及澄清意图。 */
+    private AgentAnswer.Focus verifiedFocus(JsonNode answer) {
+        var focus = answer.path("focus");
+        if (!"ANSWER".equals(answer.path("status").asText()) || !focus.isString()) return null;
+        try {
+            return AgentAnswer.Focus.valueOf(focus.asString());
+        } catch (IllegalArgumentException unsupported) {
+            return null;
+        }
+    }
+
+    /** 条件领取，取消、停机和重复提交路径都不能再次启动已领取任务。 */
+    boolean start(String id) {
+        return mapper.start(id) == 1;
+    }
+
+    /** 保存由 Harness 白名单事件转换出的工具进度。 */
+    void step(String id, ToolStep step) {
+        mapper.step(id, json.writeValueAsString(step));
+    }
+
+    /** 助手结果与成功状态原子提交，最后一次权限复核失败时回滚。 */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    boolean succeed(Scope scope, String id, AgentAnswer answer) {
+        var result = json.valueToTree(answer);
+        checkKnowledge(scope.check(scope.hasInventory()), result, List.of());
+        if (mapper.finish(id, TaskStatus.SUCCEEDED, null) == 1) {
+            mapper.message(id, "ASSISTANT", json.writeValueAsString(result));
+            mapper.completedModel(id, answer.model().mode(), answer.model().name());
+            checkKnowledge(scope.check(scope.hasInventory()), result, List.of());
+            return true;
+        }
+        return false;
+    }
+
+    /** 任一来源已失效时隐藏整轮结果，保证已落库摘要与建议也不会泄漏。 */
+    private boolean visibleKnowledge(IamSession current, JsonNode result, List<ToolStep> steps) {
+        try {
+            checkKnowledge(current, result, steps);
+            return true;
+        } catch (AccessDeniedException revoked) {
+            return false;
+        }
+    }
+
+    /** 从服务器保存的固定结构读取引用，当前版本和角色都必须仍然有效。 */
+    private void checkKnowledge(IamSession current, JsonNode result, List<ToolStep> steps) {
+        if (steps.stream().anyMatch(step -> "searchKnowledge".equals(step.tool()))) current.requirePermission(KnowledgeQueries.READ);
+        if (steps.stream().anyMatch(step -> SupplierContract.TOOL.equals(step.tool()))) current.requirePermission(BusinessQueries.INVENTORY_READ);
+        if (result == null) return;
+        var references = new ArrayList<String>();
+        for (var fact : result.path("evidence")) {
+            String tool = fact.path("tool").asText();
+            if (SupplierContract.TOOL.equals(tool)) current.requirePermission(BusinessQueries.INVENTORY_READ);
+            if (!"searchKnowledge".equals(tool)) continue;
+            current.requirePermission(KnowledgeQueries.READ);
+            for (var ref : fact.path("data").path("knowledge").path("references")) {
+                var id = ref.path("chunkId");
+                if (!id.isString() || !id.asText().matches("[0-9]+-[0-9]+")) {
+                    throw new AccessDeniedException("Invalid knowledge citation");
+                }
+                references.add(id.asText());
+            }
+        }
+        knowledge.requireReferences(current, references);
+    }
+
+    /** 失败、超时和人工取消只允许先到的一个终态写入。 */
+    boolean stop(String id, TaskStatus status, String error) {
+        return mapper.finish(id, status, error) == 1;
+    }
+
+    /** 单实例恢复时终结全部遗留任务。 */
+    void interruptUnfinished() {
+        mapper.interruptUnfinished();
+    }
+
+    /** 读取所有者可见的条目，并在交付前排除查询过程中发生的撤权。 */
+    private Conversation find(Scope scope, String id) {
+        var item = mapper.find(scope.owner(), id);
+        scope.check(false);
+        if (item == null) throw missing();
+        return item;
+    }
+
+    /** 所有提交和删除使用同一会话行锁，锁范围包含当前所有者。 */
+    private void lock(Scope scope, String id) {
+        scope.check(false);
+        if (mapper.lock(scope.owner(), id) == null) throw missing();
+    }
+
+    /** 用实际持久化字段推导事件游标，保证同一任务重连时序号一致。 */
+    private Snapshot snapshot(TaskRow row) {
+        var steps = json.readValue(row.toolSteps(), STEPS);
+        var answer = row.answer() == null ? null : json.readTree(row.answer());
+        boolean started = row.startedAt() != null;
+        int sequence = 1 + (started ? 1 : 0) + steps.size() + (answer == null ? 0 : 1)
+                + (row.status().terminal() ? 1 : 0);
+        var task = new Task(row.id(), row.conversationId(), row.status(),
+                new AgentAnswer.ModelState(row.modelMode(), row.modelName()), row.question(), steps, answer,
+                row.errorCode(), sequence);
+        return new Snapshot(task, started, row.inventoryScope());
+    }
+
+    /** 限定历史分页起点，避免客户端提交过大的数据库偏移量。 */
+    private int checkedOffset(int offset) {
+        if (offset < 0 || offset > 100_000) throw new InvalidRequestException("历史分页位置无效。");
+        return offset;
+    }
+
+    /** 按 Unicode 字符检查用户输入，持久化已去除首尾空白的值。 */
+    private String requireText(String input, int limit, String error) {
+        String value = input == null ? "" : input.strip();
+        if (value.isBlank() || value.codePointCount(0, value.length()) > limit) throw new InvalidRequestException(error);
+        return value;
+    }
+
+    private ResponseStatusException missing() {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "未找到当前范围的会话或任务。");
+    }
+
+    private ResponseStatusException busyConversation() {
+        return new ResponseStatusException(HttpStatus.CONFLICT, "该会话已有分析任务，请等待或停止生成。");
+    }
+
+    /** @param initial 初次确认的主体、范围与工具权限
+     *  @param recheck 原 Session 的当前授权复核入口
+     */
+    public record Scope(IamSession initial, IamRequestAccess recheck) {
+        Owner owner() {
+            return new Owner(initial.userId(), initial.tenant().id(), initial.shop().id());
+        }
+
+        boolean hasInventory() {
+            return initial.permissions().contains(BusinessQueries.INVENTORY_READ);
+        }
+
+        /** 核对原登录主体及选店，必要时额外复核本轮依赖的库存权限。 */
+        IamSession check(boolean inventory) {
+            var current = recheck.current();
+            if (current.userId() != initial.userId()) throw new AccessDeniedException("Access denied");
+            current.requireShop(IamSession.DASHBOARD_READ, initial.tenant().id(), initial.shop().id());
+            if (inventory) current.requirePermission(BusinessQueries.INVENTORY_READ);
+            return current;
+        }
+    }
+
+    record Submission(Task task, boolean created) {}
+    record Snapshot(Task task, boolean started, boolean inventoryScope) {}
+}

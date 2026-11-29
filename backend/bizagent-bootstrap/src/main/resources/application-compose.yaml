@@ -1,0 +1,14 @@
+# 配合 local 启用单体应用。8080 仅连接部署内部代理网络。
+server:
+  address: 0.0.0.0
+  port: 8080
+  servlet:
+    session:
+      cookie:
+        secure: ${BIZAGENT_COOKIE_SECURE:false}
+        http-only: true
+        same-site: strict
+spring:
+  datasource:
+    hikari:
+      pool-name: bizagent-compose

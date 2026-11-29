@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bizagent.poc.baseline.ProbeItemMapper">
+    <!-- 关联当前账号，只汇总已授权租户与店铺内的数据。 -->
+    <select id="sumVisibleUnits" resultType="int">
+        SELECT COALESCE(SUM(item.units), 0)
+        FROM poc_item item
+        INNER JOIN poc_account account
+            ON account.tenant_id = item.tenant_id AND account.shop_id = item.shop_id
+        WHERE account.username = #{username}
+          AND account.enabled = TRUE
+          AND item.tenant_id = #{tenantId}
+          AND item.shop_id = #{shopId}
+    </select>
+</mapper>

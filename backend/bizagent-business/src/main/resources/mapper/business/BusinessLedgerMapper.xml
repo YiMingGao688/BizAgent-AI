@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bizagent.business.mapper.BusinessLedgerMapper">
+    <select id="categories" resultType="com.bizagent.business.api.query.LedgerViews$Category">
+        SELECT id, name
+        FROM biz_category
+        WHERE tenant_id = #{shop.tenantId} AND shop_id = #{shop.id}
+        ORDER BY id
+    </select>
+
+    <!-- COUNT 与列表共用同一组过滤条件，SKU 匹配不放大 SPU 行数。 -->
+    <sql id="productFilter">
+        WHERE p.tenant_id = #{shop.tenantId} AND p.shop_id = #{shop.id}
+        <if test="status != null">AND p.status = #{status}</if>
+        <if test="categoryId != null">AND p.category_id = #{categoryId}</if>
+        <if test="keyword != null">
+            AND (p.name LIKE #{keyword} ESCAPE '!' OR p.code LIKE #{keyword} ESCAPE '!' OR EXISTS (
+                SELECT 1 FROM biz_sku s
+                WHERE s.tenant_id = p.tenant_id AND s.shop_id = p.shop_id AND s.product_id = p.id
+                  AND s.code LIKE #{keyword} ESCAPE '!'
+            ))
+        </if>
+    </sql>
+
+    <sql id="productProjection">
+        SELECT p.id, p.code, p.name, c.name AS category_name, p.status,
+            (SELECT COUNT(*) FROM biz_sku s
+             WHERE s.tenant_id = p.tenant_id AND s.shop_id = p.shop_id AND s.product_id = p.id) AS sku_count
+        FROM biz_product p
+        JOIN biz_category c ON c.tenant_id = p.tenant_id AND c.shop_id = p.shop_id AND c.id = p.category_id
+    </sql>
+
+    <select id="productCount" resultType="long">
+        SELECT COUNT(*) FROM biz_product p
+        <include refid="productFilter"/>
+    </select>
+
+    <select id="products" resultType="com.bizagent.business.api.query.LedgerViews$Product">
+        <include refid="productProjection"/>
+        <include refid="productFilter"/>
+        ORDER BY p.id LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="product" resultType="com.bizagent.business.api.query.LedgerViews$Product">
+        <include refid="productProjection"/>
+        WHERE p.tenant_id = #{shop.tenantId} AND p.shop_id = #{shop.id} AND p.id = #{id}
+    </select>
+
+    <select id="productSkus" resultType="com.bizagent.business.api.query.LedgerViews$Sku">
+        SELECT id, code, specification, list_price, status FROM biz_sku
+        WHERE tenant_id = #{shop.tenantId} AND shop_id = #{shop.id} AND product_id = #{id}
+        ORDER BY id
+    </select>
+
+    <sql id="orderFilter">
+        WHERE tenant_id = #{shop.tenantId} AND shop_id = #{shop.id}
+        <if test="keyword != null">AND order_no LIKE #{keyword} ESCAPE '!'</if>
+        <if test="status != null">AND status = #{status}</if>
+        <if test="from != null">AND ordered_at &gt;= #{from}</if>
+        <if test="to != null">AND ordered_at &lt; #{to}</if>
+    </sql>
+
+    <select id="orderCount" resultType="long">
+        SELECT COUNT(*) FROM biz_order
+        <include refid="orderFilter"/>
+    </select>
+
+    <!-- 基础订单投影满足客服查状态，不读取客户标识及财务字段。 -->
+    <select id="orders" resultType="com.bizagent.business.api.query.LedgerViews$Order">
+        SELECT id, order_no, status, ordered_at FROM biz_order
+        <include refid="orderFilter"/>
+        ORDER BY ordered_at DESC, id DESC LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="order" resultType="com.bizagent.business.api.query.LedgerViews$Order">
+        SELECT id, order_no, status, ordered_at FROM biz_order
+        WHERE tenant_id = #{shop.tenantId} AND shop_id = #{shop.id} AND id = #{id}
+    </select>
+
+    <select id="orderPayment" resultType="com.bizagent.business.api.query.LedgerViews$Payment">
+        SELECT paid_at, paid_amount FROM biz_order
+        WHERE tenant_id = #{shop.tenantId} AND shop_id = #{shop.id} AND id = #{id}
+    </select>
+
+    <select id="orderLines" resultType="com.bizagent.business.api.query.LedgerViews$OrderLine">
+        SELECT i.line_no, s.code, p.name, i.quantity, i.unit_price, i.line_amount
+        FROM biz_order_item i
+        JOIN biz_sku s ON s.tenant_id = i.tenant_id AND s.shop_id = i.shop_id AND s.id = i.sku_id
+        JOIN biz_product p ON p.tenant_id = s.tenant_id AND p.shop_id = s.shop_id AND p.id = s.product_id
+        WHERE i.tenant_id = #{shop.tenantId} AND i.shop_id = #{shop.id} AND i.order_id = #{id}
+        ORDER BY i.line_no
+    </select>
+</mapper>

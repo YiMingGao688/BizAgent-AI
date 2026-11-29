@@ -1,0 +1,102 @@
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] ---------------< com.bizagent.poc:poc-01-java-baseline >----------------
+[INFO] Building poc-01-java-baseline 0.1.0-SNAPSHOT
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- resources:3.5.0:resources (default-resources) @ poc-01-java-baseline ---
+[INFO] Copying 1 resource from src\main\resources to target\classes
+[INFO] Copying 2 resources from src\main\resources to target\classes
+[INFO] 
+[INFO] --- compiler:3.15.0:compile (default-compile) @ poc-01-java-baseline ---
+[INFO] Nothing to compile - all classes are up to date.
+[INFO] 
+[INFO] --- resources:3.5.0:testResources (default-testResources) @ poc-01-java-baseline ---
+[INFO] skip non existing resourceDirectory C:\Users\31603\Desktop\BizAgentAI\poc\poc-01-java-baseline\src\test\resources
+[INFO] 
+[INFO] --- compiler:3.15.0:testCompile (default-testCompile) @ poc-01-java-baseline ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 1 source file with javac [debug parameters release 21] to target\test-classes
+[INFO] 
+[INFO] --- surefire:3.5.6:test (default-test) @ poc-01-java-baseline ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO] 
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running com.bizagent.poc.baseline.JavaBaselineIntegrationTest
+11:04:50.558 [main] INFO org.springframework.test.context.support.AnnotationConfigContextLoaderUtils -- Could not detect default configuration classes for test class [com.bizagent.poc.baseline.JavaBaselineIntegrationTest]: JavaBaselineIntegrationTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+11:04:50.753 [main] INFO org.springframework.boot.test.context.SpringBootTestContextBootstrapper -- Found @SpringBootConfiguration com.bizagent.poc.baseline.JavaBaselineApplication for test class com.bizagent.poc.baseline.JavaBaselineIntegrationTest
+11:04:50.888 [main] INFO org.springframework.test.context.support.AnnotationConfigContextLoaderUtils -- Could not detect default configuration classes for test class [com.bizagent.poc.baseline.JavaBaselineIntegrationTest]: JavaBaselineIntegrationTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+11:04:50.890 [main] INFO org.springframework.boot.test.context.SpringBootTestContextBootstrapper -- Found @SpringBootConfiguration com.bizagent.poc.baseline.JavaBaselineApplication for test class com.bizagent.poc.baseline.JavaBaselineIntegrationTest
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.3)
+
+2026-11-27T11:04:51.335+08:00  INFO 19724 --- [bizagent-poc-01] [           main] c.b.p.b.JavaBaselineIntegrationTest      : Starting JavaBaselineIntegrationTest using Java 21.0.12.1 with PID 19724 (started by 31603 in C:\Users\31603\Desktop\BizAgentAI\poc\poc-01-java-baseline)
+2026-11-27T11:04:51.336+08:00  INFO 19724 --- [bizagent-poc-01] [           main] c.b.p.b.JavaBaselineIntegrationTest      : No active profile set, falling back to 1 default profile: "default"
+2026-11-27T11:04:53.015+08:00  INFO 19724 --- [bizagent-poc-01] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 0 (http)
+2026-11-27T11:04:53.038+08:00  INFO 19724 --- [bizagent-poc-01] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-11-27T11:04:53.038+08:00  INFO 19724 --- [bizagent-poc-01] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.27]
+2026-11-27T11:04:53.138+08:00  INFO 19724 --- [bizagent-poc-01] [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 1757 ms
+2026-11-27T11:04:53.778+08:00  INFO 19724 --- [bizagent-poc-01] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-11-27T11:04:54.009+08:00  INFO 19724 --- [bizagent-poc-01] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection com.mysql.cj.jdbc.ConnectionImpl@4ebfb045
+2026-11-27T11:04:54.012+08:00  INFO 19724 --- [bizagent-poc-01] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-11-27T11:04:54.082+08:00  INFO 19724 --- [bizagent-poc-01] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:mysql://127.0.0.1:13306/bizagent_poc_fe1b3b2d5a5e?sslMode=DISABLED&allowPublicKeyRetrieval=true (MySQL 8.4)
+2026-11-27T11:04:54.267+08:00  INFO 19724 --- [bizagent-poc-01] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table `bizagent_poc_fe1b3b2d5a5e`.`flyway_schema_history` does not exist yet
+2026-11-27T11:04:54.271+08:00  INFO 19724 --- [bizagent-poc-01] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 1 migration (execution time 00:00.024s)
+2026-11-27T11:04:54.293+08:00  INFO 19724 --- [bizagent-poc-01] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table `bizagent_poc_fe1b3b2d5a5e`.`flyway_schema_history` ...
+2026-11-27T11:04:54.397+08:00  INFO 19724 --- [bizagent-poc-01] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema `bizagent_poc_fe1b3b2d5a5e`: << Empty Schema >>
+2026-11-27T11:04:54.412+08:00  INFO 19724 --- [bizagent-poc-01] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema `bizagent_poc_fe1b3b2d5a5e` to version "1 - poc baseline"
+2026-11-27T11:04:54.536+08:00  INFO 19724 --- [bizagent-poc-01] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 1 migration to schema `bizagent_poc_fe1b3b2d5a5e`, now at version v1 (execution time 00:00.095s)
+ _ _   |_  _ _|_. ___ _ |    _ 
+| | |\/|_)(_| | |_\  |_)||_|_\ 
+     /               |         
+                        3.5.18 
+2026-11-27T11:04:55.476+08:00  INFO 19724 --- [bizagent-poc-01] [           main] r$InitializeUserDetailsManagerConfigurer : Global AuthenticationManager configured with UserDetailsService bean with name probeAccountService
+2026-11-27T11:04:56.308+08:00  INFO 19724 --- [bizagent-poc-01] [           main] b.m.s.MybatisPlusApplicationContextAware : Register ApplicationContext instances org.springframework.boot.web.server.servlet.context.AnnotationConfigServletWebServerApplicationContext@72d0f2b4
+2026-11-27T11:04:56.640+08:00  INFO 19724 --- [bizagent-poc-01] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 49595 (http) with context path '/'
+2026-11-27T11:04:56.653+08:00  INFO 19724 --- [bizagent-poc-01] [           main] c.b.p.b.JavaBaselineIntegrationTest      : Started JavaBaselineIntegrationTest in 5.687 seconds (process running for 7.126)
+Mockito is currently self-attaching to enable the inline-mock-maker. This will no longer work in future releases of the JDK. Please add Mockito as an agent to your build as described in Mockito's documentation: https://javadoc.io/doc/org.mockito/mockito-core/latest/org.mockito/org/mockito/Mockito.html#0.3
+WARNING: A Java agent has been loaded dynamically (C:\Users\31603\Desktop\BizAgentAI\poc\poc-01-java-baseline\target\maven-repository\net\bytebuddy\byte-buddy-agent\1.18.17\byte-buddy-agent-1.18.17.jar)
+WARNING: If a serviceability tool is in use, please run with -XX:+EnableDynamicAgentLoading to hide this warning
+WARNING: If a serviceability tool is not in use, please run with -Djdk.instrument.traceUsage for more information
+WARNING: Dynamic loading of agents will be disallowed by default in a future release
+OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+2026-11-27T11:04:57.949+08:00  INFO 19724 --- [bizagent-poc-01] [1-auto-1-exec-1] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-11-27T11:04:57.949+08:00  INFO 19724 --- [bizagent-poc-01] [1-auto-1-exec-1] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-11-27T11:04:57.951+08:00  INFO 19724 --- [bizagent-poc-01] [1-auto-1-exec-1] o.s.web.servlet.DispatcherServlet        : Completed initialization in 2 ms
+2026-11-27T11:04:58.822+08:00  INFO 19724 --- [bizagent-poc-01] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:mysql://127.0.0.1:13306/bizagent_poc_fe1b3b2d5a5e?sslMode=DISABLED&allowPublicKeyRetrieval=true (MySQL 8.4)
+2026-11-27T11:04:58.845+08:00  INFO 19724 --- [bizagent-poc-01] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:mysql://127.0.0.1:13306/bizagent_poc_fe1b3b2d5a5e?sslMode=DISABLED&allowPublicKeyRetrieval=true (MySQL 8.4)
+2026-11-27T11:04:58.860+08:00  INFO 19724 --- [bizagent-poc-01] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 1 migration (execution time 00:00.004s)
+2026-11-27T11:04:59.262+08:00  INFO 19724 --- [bizagent-poc-01] [           main] o.s.s.core.SpringSecurityCoreVersion     : You are running with Spring Security Core 7.1.3
+POC runtime versions: Java 21.0.12.1+1-LTS, Spring 7.0.11, Security 7.1.3, Jackson databind 3.1.8, Servlet 6.1
+2026-11-27T11:04:59.268+08:00  INFO 19724 --- [bizagent-poc-01] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:mysql://127.0.0.1:13306/bizagent_poc_fe1b3b2d5a5e?sslMode=DISABLED&allowPublicKeyRetrieval=true (MySQL 8.4)
+2026-11-27T11:04:59.281+08:00  INFO 19724 --- [bizagent-poc-01] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 1 migration (execution time 00:00.004s)
+2026-11-27T11:04:59.286+08:00  INFO 19724 --- [bizagent-poc-01] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema `bizagent_poc_fe1b3b2d5a5e`: 1
+2026-11-27T11:04:59.287+08:00  INFO 19724 --- [bizagent-poc-01] [           main] o.f.core.internal.command.DbMigrate      : Schema `bizagent_poc_fe1b3b2d5a5e` is up to date. No migration necessary.
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 9.341 s -- in com.bizagent.poc.baseline.JavaBaselineIntegrationTest
+[INFO] 
+[INFO] Results:
+[INFO] 
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] 
+[INFO] --- jar:3.5.1:jar (default-jar) @ poc-01-java-baseline ---
+[INFO] 
+[INFO] --- spring-boot:4.1.3:repackage (repackage) @ poc-01-java-baseline ---
+[INFO] Replacing main artifact C:\Users\31603\Desktop\BizAgentAI\poc\poc-01-java-baseline\target\poc-01-java-baseline-0.1.0-SNAPSHOT.jar with repackaged archive, adding nested dependencies in BOOT-INF/.
+[INFO] The original artifact has been renamed to C:\Users\31603\Desktop\BizAgentAI\poc\poc-01-java-baseline\target\poc-01-java-baseline-0.1.0-SNAPSHOT.jar.original
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  15.433 s
+[INFO] Finished at: 2026-11-27T11:05:00+08:00
+[INFO] ------------------------------------------------------------------------

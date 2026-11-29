@@ -1,0 +1,63 @@
+server {
+    listen 8080;
+    server_name _;
+    root /usr/share/nginx/html;
+    server_tokens off;
+    client_max_body_size 11m;
+
+    # Docker DNS 可在容器重建后重新解析唯一的后端服务。
+    resolver 127.0.0.11 valid=5s ipv6=off;
+    set $app http://backend:8080;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Connection "";
+    proxy_connect_timeout 3s;
+    proxy_read_timeout 55s;
+    proxy_hide_header X-BizAgent-Expected-Release;
+
+    # 使用官方镜像的模板机制，仅替换镜像内置发布标识。
+    include /etc/nginx/security-headers.inc;
+
+    location = /healthz { access_log off; return 204; }
+    location = /api/runtime {
+        proxy_pass $app;
+        include /etc/nginx/security-headers.inc;
+        add_header X-BizAgent-Expected-Port 8080 always;
+        add_header X-BizAgent-Expected-Release ${BIZAGENT_RELEASE} always;
+        proxy_intercept_errors on;
+        error_page 502 504 =503 /api-unavailable.json;
+    }
+    location ~ ^/api/agent/tasks/[0-9a-f-]+/events$ {
+        proxy_pass $app;
+        proxy_buffering off;
+        proxy_cache off;
+        gzip off;
+        proxy_read_timeout 75s;
+        include /etc/nginx/security-headers.inc;
+        add_header X-Accel-Buffering no always;
+    }
+    location /api/ {
+        proxy_pass $app;
+        proxy_intercept_errors on;
+        error_page 502 504 =503 /api-unavailable.json;
+    }
+    location = /api-unavailable.json {
+        internal;
+        default_type application/json;
+        return 503 '{"code":"SERVICE_UNAVAILABLE","message":"后端正在启动或暂不可用，请稍后重试。"}';
+    }
+    location /assets/ {
+        try_files $uri =404;
+        include /etc/nginx/security-headers.inc;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+    }
+    location = /index.html {
+        include /etc/nginx/security-headers.inc;
+        add_header Cache-Control "no-store" always;
+    }
+    location / { try_files $uri $uri/ /index.html; }
+    error_page 404 500 /gateway-error.html;
+    location = /gateway-error.html { internal; }
+}

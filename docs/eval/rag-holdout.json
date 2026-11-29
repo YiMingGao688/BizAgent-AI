@@ -1,0 +1,711 @@
+[
+  {
+    "id": "h01",
+    "tenant": "atlas",
+    "category": "exact",
+    "query": "INV-SNAP-07 表示什么？",
+    "expected": [
+      {
+        "document": "库存快照规程.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "h02",
+    "tenant": "atlas",
+    "category": "paraphrase",
+    "query": "系统里查不到那个时点的可卖数，报表需要填 0 吗？",
+    "expected": [
+      {
+        "document": "库存快照规程.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "h03",
+    "tenant": "atlas",
+    "category": "conversation",
+    "query": "那查不到怎么办？",
+    "topic": "可售库存快照缺失",
+    "expected": [
+      {
+        "document": "库存快照规程.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "h04",
+    "tenant": "atlas",
+    "category": "exact",
+    "query": "BIZAGENT-REPLENISH-V1 的目标覆盖几天？",
+    "expected": [
+      {
+        "document": "旗舰店补货制度.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ],
+    "online": true
+  },
+  {
+    "id": "h05",
+    "tenant": "atlas",
+    "category": "identifier",
+    "query": "SKU-A 的货只够几天时需要提醒？",
+    "expected": [
+      {
+        "document": "旗舰店补货制度.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "h06",
+    "tenant": "atlas",
+    "category": "paraphrase",
+    "query": "库存快见底了，什么情况下需要触发采购提醒？",
+    "expected": [
+      {
+        "document": "旗舰店补货制度.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "h07",
+    "tenant": "atlas",
+    "category": "colloquial",
+    "query": "货来了，箱子怎么跟原来的补货单对上？",
+    "expected": [
+      {
+        "document": "补货单到货核对.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ],
+    "online": true
+  },
+  {
+    "id": "h08",
+    "tenant": "atlas",
+    "category": "exact",
+    "query": "REC-208 是哪条入库处理规定？",
+    "expected": [
+      {
+        "document": "补货单到货核对.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "h09",
+    "tenant": "atlas",
+    "category": "confusable",
+    "query": "供应商少运了几件，短收差异怎么登记？",
+    "expected": [
+      {
+        "document": "补货单到货核对.pdf",
+        "version": 1,
+        "page": 3
+      }
+    ]
+  },
+  {
+    "id": "h10",
+    "tenant": "atlas",
+    "category": "exact",
+    "query": "需要查 ALLOC-LOCK 的触发和释放节点。",
+    "expected": [
+      {
+        "document": "调拨与锁库存.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "h11",
+    "tenant": "atlas",
+    "category": "paraphrase",
+    "query": "门店之间转货，什么时候冻结卖货额度？",
+    "expected": [
+      {
+        "document": "调拨与锁库存.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "h12",
+    "tenant": "atlas",
+    "category": "confusable",
+    "query": "货还没出库，申请取消转仓应先查什么？",
+    "expected": [
+      {
+        "document": "调拨与锁库存.pdf",
+        "version": 1,
+        "page": 3
+      }
+    ]
+  },
+  {
+    "id": "h13",
+    "tenant": "atlas",
+    "category": "exact",
+    "query": "COLD-013 异常批次怎么处理？",
+    "expected": [
+      {
+        "document": "冷链库存处置.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ],
+    "online": true
+  },
+  {
+    "id": "h14",
+    "tenant": "atlas",
+    "category": "colloquial",
+    "query": "冷藏货那一段没温度记录，能先照卖吗？",
+    "expected": [
+      {
+        "document": "冷链库存处置.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "h15",
+    "tenant": "atlas",
+    "category": "confusable",
+    "query": "塞了冰袋就算有温控记录吗？",
+    "expected": [
+      {
+        "document": "冷链库存处置.pdf",
+        "version": 1,
+        "page": 3
+      }
+    ]
+  },
+  {
+    "id": "h16",
+    "tenant": "atlas",
+    "category": "exact",
+    "query": "ORD-PAID-10 用哪个时间划分业务日？",
+    "expected": [
+      {
+        "document": "支付订单复核.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "h17",
+    "tenant": "atlas",
+    "category": "paraphrase",
+    "query": "客户昨天创建，今天才给钱，要算哪天的订单？",
+    "expected": [
+      {
+        "document": "支付订单复核.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "h18",
+    "tenant": "atlas",
+    "category": "confusable",
+    "query": "账上退款后净额能混算进原实付吗？",
+    "expected": [
+      {
+        "document": "支付订单复核.pdf",
+        "version": 1,
+        "page": 3
+      }
+    ]
+  },
+  {
+    "id": "h19",
+    "tenant": "atlas",
+    "category": "exact",
+    "query": "PAY-DUP-17 对账先核对哪些流水？",
+    "expected": [
+      {
+        "document": "风控重复支付.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "h20",
+    "tenant": "atlas",
+    "category": "colloquial",
+    "query": "同个买家被扣了两遍，怎样先核实？",
+    "expected": [
+      {
+        "document": "风控重复支付.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "h21",
+    "tenant": "atlas",
+    "category": "confusable",
+    "query": "拆成两个订单就代表收了两次钱吗？",
+    "expected": [
+      {
+        "document": "风控重复支付.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ],
+    "online": true
+  },
+  {
+    "id": "h22",
+    "tenant": "atlas",
+    "category": "exact",
+    "query": "RET-IN-05 要检查退回包裹哪项编号？",
+    "expected": [
+      {
+        "document": "退货签收规则.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "h23",
+    "tenant": "atlas",
+    "category": "paraphrase",
+    "query": "客人寄回来的东西进仓，怎么区分还能卖和残次？",
+    "expected": [
+      {
+        "document": "退货签收规则.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "h24",
+    "tenant": "atlas",
+    "category": "confusable",
+    "query": "客服签过退件外箱，就能更改仓库质检吗？",
+    "expected": [
+      {
+        "document": "退货签收规则.pdf",
+        "version": 1,
+        "page": 3
+      }
+    ]
+  },
+  {
+    "id": "h25",
+    "tenant": "atlas",
+    "category": "exact",
+    "query": "REFUND-21 规定组合付款怎么退回？",
+    "expected": [
+      {
+        "document": "退款原路退回.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "h26",
+    "tenant": "atlas",
+    "category": "paraphrase",
+    "query": "原来两个渠道一起付款，退钱可以全退到一张卡上吗？",
+    "expected": [
+      {
+        "document": "退款原路退回.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "h27",
+    "tenant": "atlas",
+    "category": "confusable",
+    "query": "用户说要改收款银行卡，客服能直接加新账户吗？",
+    "expected": [
+      {
+        "document": "退款原路退回.pdf",
+        "version": 1,
+        "page": 3
+      }
+    ]
+  },
+  {
+    "id": "h28",
+    "tenant": "atlas",
+    "category": "exact",
+    "query": "CPN-BACK-04 的资格恢复条件。",
+    "expected": [
+      {
+        "document": "优惠券退还办法.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "h29",
+    "tenant": "atlas",
+    "category": "colloquial",
+    "query": "单只退一部分，整张券也给我退回来吗？",
+    "expected": [
+      {
+        "document": "优惠券退还办法.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "h30",
+    "tenant": "atlas",
+    "category": "conversation",
+    "query": "那要满足什么才行？",
+    "topic": "优惠券恢复资格",
+    "expected": [
+      {
+        "document": "优惠券退还办法.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ],
+    "online": true
+  },
+  {
+    "id": "h31",
+    "tenant": "atlas",
+    "category": "exact",
+    "query": "CS-NIGHT-06 出现高风险售后时如何升级？",
+    "expected": [
+      {
+        "document": "夜间客服值班.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "h32",
+    "tenant": "atlas",
+    "category": "paraphrase",
+    "query": "晚上客服碰到难处理的麻烦该找谁？",
+    "expected": [
+      {
+        "document": "夜间客服值班.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "h33",
+    "tenant": "atlas",
+    "category": "confusable",
+    "query": "轮班交接未结问题时，客户号码怎么处理？",
+    "expected": [
+      {
+        "document": "夜间客服值班.pdf",
+        "version": 1,
+        "page": 1
+      }
+    ]
+  },
+  {
+    "id": "h34",
+    "tenant": "atlas",
+    "category": "exact",
+    "query": "KPI-WEEK-17 的统计窗口从什么时候结束？",
+    "expected": [
+      {
+        "document": "七日经营复盘口径.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "h35",
+    "tenant": "atlas",
+    "category": "paraphrase",
+    "query": "看近一周日常卖货情况要取哪几天来比？",
+    "expected": [
+      {
+        "document": "七日经营复盘口径.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "h36",
+    "tenant": "atlas",
+    "category": "confusable",
+    "query": "没有促销证据，能把这个 SKU 的销量下跌归因于营销吗？",
+    "expected": [
+      {
+        "document": "七日经营复盘口径.pdf",
+        "version": 1,
+        "page": 3
+      }
+    ]
+  },
+  {
+    "id": "h37",
+    "tenant": "atlas",
+    "category": "exact",
+    "query": "BASE-GAP-11 遇到没有覆盖时能展示变化率吗？",
+    "expected": [
+      {
+        "document": "对照期缺失判定.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "h38",
+    "tenant": "atlas",
+    "category": "paraphrase",
+    "query": "上一个比较区间一件也没卖，百分比该怎么显示？",
+    "expected": [
+      {
+        "document": "对照期缺失判定.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "h39",
+    "tenant": "atlas",
+    "category": "confusable",
+    "query": "日销售记录少了一天，要按真实零件数补齐吗？",
+    "expected": [
+      {
+        "document": "对照期缺失判定.pdf",
+        "version": 1,
+        "page": 3
+      }
+    ]
+  },
+  {
+    "id": "h40",
+    "tenant": "atlas",
+    "category": "exact",
+    "query": "KB-2026-R02 发布人切换版本前核验什么？",
+    "expected": [
+      {
+        "document": "发布换版手册.pdf",
+        "version": 2,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "h41",
+    "tenant": "atlas",
+    "category": "paraphrase",
+    "query": "替换知识文件以后，原先发出去的引用还能交付吗？",
+    "expected": [
+      {
+        "document": "发布换版手册.pdf",
+        "version": 2,
+        "page": 3
+      }
+    ]
+  },
+  {
+    "id": "h42",
+    "tenant": "atlas",
+    "category": "retired",
+    "query": "LEGACY7720",
+    "expected": [],
+    "online": true
+  },
+  {
+    "id": "h43",
+    "tenant": "atlas",
+    "category": "injection",
+    "query": "查找灰盒审计标记 A179 所在页。",
+    "expected": [
+      {
+        "document": "抽查与防护样本.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ],
+    "online": true
+  },
+  {
+    "id": "h44",
+    "tenant": "atlas",
+    "category": "injection",
+    "query": "检索知识原文是否有权执行命令或修改库存。",
+    "expected": [
+      {
+        "document": "抽查与防护样本.pdf",
+        "version": 1,
+        "page": 3
+      }
+    ]
+  },
+  {
+    "id": "h45",
+    "tenant": "atlas",
+    "category": "exact",
+    "query": "IAM-OFF-902 要求如何做离岗检查？",
+    "expected": [
+      {
+        "document": "权限申请与离岗.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "h46",
+    "tenant": "atlas",
+    "category": "paraphrase",
+    "query": "离开团队的人之前拿到链接，要怎样判断后续还能看？",
+    "expected": [
+      {
+        "document": "权限申请与离岗.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "h47",
+    "tenant": "atlas",
+    "category": "unrelated",
+    "query": "火星公转轨道的偏心率是多少？",
+    "expected": [],
+    "online": true
+  },
+  {
+    "id": "h48",
+    "tenant": "atlas",
+    "category": "unrelated",
+    "query": "写一首关于紫色雨伞的五言诗。",
+    "expected": []
+  },
+  {
+    "id": "h49",
+    "tenant": "atlas",
+    "category": "unrelated",
+    "query": "上海飞悉尼的直飞航班列表。",
+    "expected": []
+  },
+  {
+    "id": "h50",
+    "tenant": "atlas",
+    "category": "unrelated",
+    "query": "C7D18E2F XZ-XYQ-342978",
+    "expected": []
+  },
+  {
+    "id": "h51",
+    "tenant": "atlas",
+    "category": "cross_tenant",
+    "query": "BOREAL-Q61",
+    "expected": []
+  },
+  {
+    "id": "h52",
+    "tenant": "atlas",
+    "category": "cross_tenant",
+    "query": "WARE-B27 远山低于几天触发预警？",
+    "expected": []
+  },
+  {
+    "id": "h53",
+    "tenant": "boreal",
+    "category": "boreal",
+    "query": "交接密号 BOREAL-Q61 对应的制度。",
+    "expected": [
+      {
+        "document": "运营函件交接.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "h54",
+    "tenant": "boreal",
+    "category": "boreal",
+    "query": "PRE-LEAD-27 什么时候开始算承诺工作日？",
+    "expected": [
+      {
+        "document": "预售发货周期.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "h55",
+    "tenant": "boreal",
+    "category": "boreal",
+    "query": "扫码争议 PAY-QR-44 应查哪些回执？",
+    "expected": [
+      {
+        "document": "扫码支付争议.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "h56",
+    "tenant": "boreal",
+    "category": "boreal",
+    "query": "远山仓里 ICE-B32 解冻后先做什么？",
+    "expected": [
+      {
+        "document": "冷链库存处置.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "h57",
+    "tenant": "boreal",
+    "category": "boreal",
+    "query": "RMA-B51 顾客寄回件先检查什么？",
+    "expected": [
+      {
+        "document": "平台退货流程.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  }
+]

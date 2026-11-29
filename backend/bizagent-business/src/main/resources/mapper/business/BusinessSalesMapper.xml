@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bizagent.business.mapper.BusinessSalesMapper">
+    <sql id="paidRange">
+        WHERE o.tenant_id = #{shop.tenantId} AND o.shop_id = #{shop.id}
+          AND o.paid_at &gt;= #{from} AND o.paid_at &lt; #{to}
+    </sql>
+
+    <sql id="paidItems">
+        FROM biz_order o
+        JOIN biz_order_item i ON i.tenant_id = o.tenant_id AND i.shop_id = o.shop_id AND i.order_id = o.id
+    </sql>
+
+    <select id="coveredDays" resultType="java.time.LocalDate">
+        SELECT business_date FROM biz_sales_coverage
+        WHERE tenant_id = #{shop.tenantId} AND shop_id = #{shop.id}
+          AND business_date &gt;= #{start} AND business_date &lt; #{end}
+        ORDER BY business_date
+    </select>
+
+    <select id="coverageBounds" resultType="com.bizagent.business.mapper.BusinessSalesMapper$CoverageBounds">
+        SELECT MIN(business_date), MAX(business_date) FROM biz_sales_coverage
+        WHERE tenant_id = #{shop.tenantId} AND shop_id = #{shop.id}
+    </select>
+
+    <!-- 支付后退款保留原支付事实，状态不作为汇总过滤条件。 -->
+    <select id="totals" resultType="com.bizagent.business.mapper.BusinessSalesMapper$OrderTotals">
+        SELECT COALESCE(SUM(o.paid_amount), 0.00), COUNT(*), COUNT(DISTINCT o.customer_ref)
+        FROM biz_order o
+        <include refid="paidRange"/>
+    </select>
+
+    <select id="units" resultType="long">
+        SELECT COALESCE(SUM(i.quantity), 0)
+        <include refid="paidItems"/>
+        <include refid="paidRange"/>
+    </select>
+
+    <select id="dailyAmounts" resultType="com.bizagent.business.mapper.BusinessSalesMapper$DailyAmount">
+        SELECT DATE(o.paid_at) AS sales_day, SUM(o.paid_amount)
+        FROM biz_order o
+        <include refid="paidRange"/>
+        GROUP BY DATE(o.paid_at)
+    </select>
+
+    <select id="categories" resultType="com.bizagent.business.mapper.BusinessSalesMapper$CategoryAmount">
+        SELECT c.name, SUM(i.line_amount) AS amount
+        <include refid="paidItems"/>
+        JOIN biz_sku s ON s.tenant_id = i.tenant_id AND s.shop_id = i.shop_id AND s.id = i.sku_id
+        JOIN biz_product p ON p.tenant_id = s.tenant_id AND p.shop_id = s.shop_id AND p.id = s.product_id
+        JOIN biz_category c ON c.tenant_id = p.tenant_id AND c.shop_id = p.shop_id AND c.id = p.category_id
+        <include refid="paidRange"/>
+        GROUP BY c.id, c.name
+        ORDER BY amount DESC, c.id
+    </select>
+
+    <select id="skuSales" resultType="com.bizagent.business.mapper.BusinessSalesMapper$SkuSales">
+        SELECT s.code, p.name, SUM(i.quantity) AS units, SUM(i.line_amount)
+        <include refid="paidItems"/>
+        JOIN biz_sku s ON s.tenant_id = i.tenant_id AND s.shop_id = i.shop_id AND s.id = i.sku_id
+        JOIN biz_product p ON p.tenant_id = s.tenant_id AND p.shop_id = s.shop_id AND p.id = s.product_id
+        <include refid="paidRange"/>
+        GROUP BY s.id, s.code, p.name
+        ORDER BY units DESC, s.id
+    </select>
+
+    <!-- 七日销量与快照在 SQL 内合并。原始整数不等式决定是否低于三天，先筛选后分页。 -->
+    <sql id="inventoryFacts">
+        WITH sku_sales AS (
+            SELECT i.sku_id, SUM(i.quantity) AS units
+            <include refid="paidItems"/>
+            <include refid="paidRange"/>
+            GROUP BY i.sku_id
+        ), measures AS (
+            SELECT s.id, s.code AS sku, p.name AS product, s.specification,
+                   iv.available_qty, iv.snapshot_at,
+                   CASE WHEN #{complete} THEN COALESCE(sales.units, 0) END AS paid_units
+            FROM biz_sku s
+            JOIN biz_product p ON p.tenant_id = s.tenant_id AND p.shop_id = s.shop_id AND p.id = s.product_id
+            LEFT JOIN biz_inventory iv ON iv.tenant_id = s.tenant_id AND iv.shop_id = s.shop_id AND iv.sku_id = s.id
+            LEFT JOIN sku_sales sales ON sales.sku_id = s.id
+            WHERE s.tenant_id = #{shop.tenantId} AND s.shop_id = #{shop.id}
+        ), inventory_view AS (
+            SELECT measures.*, CASE
+                WHEN available_qty IS NULL OR paid_units IS NULL THEN 'UNKNOWN'
+                WHEN available_qty = 0 THEN 'OUT_OF_STOCK'
+                WHEN paid_units = 0 THEN 'NO_SALES'
+                WHEN available_qty * 7 &lt; paid_units * 3 THEN 'AT_RISK'
+                ELSE 'NORMAL'
+            END AS inventory_state
+            FROM measures
+        )
+    </sql>
+
+    <sql id="inventoryProjection">
+        SELECT id, sku, product, specification, available_qty, snapshot_at, paid_units, inventory_state
+        FROM inventory_view
+    </sql>
+
+    <sql id="inventoryFilter">
+        <where>
+            <if test="keyword != null">AND (sku LIKE #{keyword} ESCAPE '!' OR product LIKE #{keyword} ESCAPE '!')</if>
+            <if test="state != null">AND inventory_state = #{state}</if>
+        </where>
+    </sql>
+
+    <select id="inventoryCount" resultType="long">
+        <include refid="inventoryFacts"/>
+        SELECT COUNT(*) FROM inventory_view
+        <include refid="inventoryFilter"/>
+    </select>
+
+    <select id="inventories" resultType="com.bizagent.business.mapper.BusinessSalesMapper$InventoryRow">
+        <include refid="inventoryFacts"/>
+        <include refid="inventoryProjection"/>
+        <include refid="inventoryFilter"/>
+        ORDER BY id LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="inventory" resultType="com.bizagent.business.mapper.BusinessSalesMapper$InventoryRow">
+        <include refid="inventoryFacts"/>
+        <include refid="inventoryProjection"/>
+        <where>
+            <if test="id != null">AND id = #{id}</if>
+            <if test="skuCode != null">AND sku = #{skuCode}</if>
+        </where>
+    </select>
+
+    <select id="riskSummary" resultType="com.bizagent.business.mapper.BusinessSalesMapper$RiskSummary">
+        <include refid="inventoryFacts"/>
+        SELECT COUNT(CASE WHEN inventory_state IN ('AT_RISK','OUT_OF_STOCK') AND paid_units &gt; 0 THEN 1 END),
+               COUNT(CASE WHEN inventory_state = 'UNKNOWN' THEN 1 END),
+               MAX(snapshot_at)
+        FROM inventory_view
+    </select>
+
+    <select id="riskyInventory" resultType="com.bizagent.business.mapper.BusinessSalesMapper$InventoryRow">
+        <include refid="inventoryFacts"/>
+        <include refid="inventoryProjection"/>
+        WHERE inventory_state IN ('AT_RISK','OUT_OF_STOCK') AND paid_units &gt; 0
+        ORDER BY available_qty / paid_units, id LIMIT 3
+    </select>
+</mapper>

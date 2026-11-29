@@ -1,0 +1,8 @@
+{
+  "localServeAddr": "127.0.0.1",
+  "grpcServerPort": 28081,
+  "useEndpointPortFromRequest": true,
+  "grpcThreadPoolNums": 4,
+  "grpcRouteThreadPoolNums": 2,
+  "grpcWorkerLoopNum": 2
+}

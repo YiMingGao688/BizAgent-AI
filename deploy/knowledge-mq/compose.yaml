@@ -1,0 +1,28 @@
+name: bizagent-knowledge-mq
+
+x-rocketmq: &rocketmq apache/rocketmq:5.5.0@sha256:7e8f6c9dbd9df742ed26ba69c00d4ad69e2f86a56f3ca7782ff8144dd0798132
+
+services:
+  namesrv:
+    image: *rocketmq
+    command: [sh, mqnamesrv]
+    environment:
+      JAVA_OPT_EXT: -Xms64m -Xmx128m -Xmn32m -XX:ActiveProcessorCount=2
+    mem_limit: 256m
+
+  broker:
+    image: *rocketmq
+    depends_on: [namesrv]
+    command: [sh, mqbroker, -n, namesrv:9876, -c, /home/rocketmq/bizagent-broker.conf, --enable-proxy, -pc, /home/rocketmq/bizagent-proxy.json]
+    environment:
+      JAVA_OPT_EXT: -Xms128m -Xmx384m -Xmn96m -XX:MaxDirectMemorySize=192m -XX:ActiveProcessorCount=2
+    mem_limit: 768m
+    ports:
+      - 127.0.0.1:28081:28081
+    volumes:
+      - ./broker.conf:/home/rocketmq/bizagent-broker.conf:ro
+      - ./proxy.json:/home/rocketmq/bizagent-proxy.json:ro
+      - broker-store:/home/rocketmq/store
+
+volumes:
+  broker-store:

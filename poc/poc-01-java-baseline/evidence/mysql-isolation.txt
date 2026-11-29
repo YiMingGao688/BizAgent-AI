@@ -1,0 +1,5 @@
+MySQL=8.4.13
+Bind=127.0.0.1:13306
+Schema=bizagent_poc_fe1b3b2d5a5e
+IsolatedDataDirectory=verified
+BootstrapTcpDisabled=verified

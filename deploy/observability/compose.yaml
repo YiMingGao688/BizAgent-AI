@@ -1,0 +1,11 @@
+name: bizagent-observability
+
+services:
+  jaeger:
+    image: jaegertracing/jaeger:2.16.0@sha256:bf7f805da4c2bc8d58a6c81ee650fdb6b8e4287698f95fbe231c09c865bc397f
+    environment:
+      GOMEMLIMIT: 224MiB
+    mem_limit: 384m
+    ports:
+      - 127.0.0.1:24318:4318
+      - 127.0.0.1:26686:16686

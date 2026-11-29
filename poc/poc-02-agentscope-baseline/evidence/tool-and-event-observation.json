@@ -1,0 +1,168 @@
+{
+  "lane" : "CONTROLLED_MODEL",
+  "toolkit" : [ "queryInventory", "querySalesStatistics" ],
+  "schemaArgumentsAtModelStream" : [ [ {
+    "strict" : true,
+    "description" : "Read paid sales for an ISO date and decimal threshold in the authorized shop",
+    "name" : "querySalesStatistics",
+    "parameters" : {
+      "additionalProperties" : false,
+      "type" : "object",
+      "required" : [ "date", "minimumGross", "shopId", "status" ],
+      "properties" : {
+        "shopId" : {
+          "type" : "string"
+        },
+        "minimumGross" : {
+          "minimum" : 0,
+          "type" : "number"
+        },
+        "date" : {
+          "format" : "date",
+          "type" : "string"
+        },
+        "status" : {
+          "type" : "string",
+          "enum" : [ "PAID" ]
+        }
+      }
+    }
+  }, {
+    "strict" : true,
+    "description" : "Read available stock for a fixture SKU in the authorized shop",
+    "name" : "queryInventory",
+    "parameters" : {
+      "additionalProperties" : false,
+      "type" : "object",
+      "required" : [ "shopId", "sku" ],
+      "properties" : {
+        "sku" : {
+          "type" : "string"
+        },
+        "shopId" : {
+          "type" : "string"
+        }
+      }
+    }
+  } ], [ {
+    "strict" : true,
+    "description" : "Read paid sales for an ISO date and decimal threshold in the authorized shop",
+    "name" : "querySalesStatistics",
+    "parameters" : {
+      "additionalProperties" : false,
+      "type" : "object",
+      "required" : [ "date", "minimumGross", "shopId", "status" ],
+      "properties" : {
+        "shopId" : {
+          "type" : "string"
+        },
+        "minimumGross" : {
+          "minimum" : 0,
+          "type" : "number"
+        },
+        "date" : {
+          "format" : "date",
+          "type" : "string"
+        },
+        "status" : {
+          "type" : "string",
+          "enum" : [ "PAID" ]
+        }
+      }
+    }
+  }, {
+    "strict" : true,
+    "description" : "Read available stock for a fixture SKU in the authorized shop",
+    "name" : "queryInventory",
+    "parameters" : {
+      "additionalProperties" : false,
+      "type" : "object",
+      "required" : [ "shopId", "sku" ],
+      "properties" : {
+        "sku" : {
+          "type" : "string"
+        },
+        "shopId" : {
+          "type" : "string"
+        }
+      }
+    }
+  } ] ],
+  "actualDispatches" : [ "queryInventory", "querySalesStatistics" ],
+  "actualToolResultJson" : [ "{\"ref\":\"7bad5694-f628-4e95-9e25-6b414257ec97-1\",\"tool\":\"queryInventory\",\"shopId\":\"shop-01\",\"date\":\"2026-11-20\",\"sku\":\"SKU-01\",\"availableStock\":17}", "{\"ref\":\"7bad5694-f628-4e95-9e25-6b414257ec97-2\",\"tool\":\"querySalesStatistics\",\"shopId\":\"shop-01\",\"date\":\"2026-11-20\",\"grossPaid\":1288.30,\"saleState\":\"PAID\"}" ],
+  "frameworkEvents" : [ "AGENT_START", "MODEL_CALL_START", "TOOL_CALL_START", "TOOL_CALL_DELTA", "TOOL_CALL_END", "TOOL_CALL_START", "TOOL_CALL_DELTA", "TOOL_CALL_END", "MODEL_CALL_END", "TOOL_RESULT_START", "TOOL_RESULT_START", "TOOL_RESULT_TEXT_DELTA", "TOOL_RESULT_END", "TOOL_RESULT_TEXT_DELTA", "TOOL_RESULT_END", "MODEL_CALL_START", "TEXT_BLOCK_START", "TEXT_BLOCK_DELTA", "TEXT_BLOCK_END", "MODEL_CALL_END", "AGENT_RESULT", "AGENT_END" ],
+  "applicationEvents" : [ {
+    "requestId" : "7bad5694-f628-4e95-9e25-6b414257ec97",
+    "sequence" : 1,
+    "type" : "ACCEPTED",
+    "tool" : null,
+    "status" : null
+  }, {
+    "requestId" : "7bad5694-f628-4e95-9e25-6b414257ec97",
+    "sequence" : 2,
+    "type" : "TOOL_STARTED",
+    "tool" : "queryInventory",
+    "status" : null
+  }, {
+    "requestId" : "7bad5694-f628-4e95-9e25-6b414257ec97",
+    "sequence" : 3,
+    "type" : "TOOL_STARTED",
+    "tool" : "querySalesStatistics",
+    "status" : null
+  }, {
+    "requestId" : "7bad5694-f628-4e95-9e25-6b414257ec97",
+    "sequence" : 4,
+    "type" : "TOOL_FINISHED",
+    "tool" : "queryInventory",
+    "status" : null
+  }, {
+    "requestId" : "7bad5694-f628-4e95-9e25-6b414257ec97",
+    "sequence" : 5,
+    "type" : "TOOL_FINISHED",
+    "tool" : "querySalesStatistics",
+    "status" : null
+  }, {
+    "requestId" : "7bad5694-f628-4e95-9e25-6b414257ec97",
+    "sequence" : 6,
+    "type" : "RESULT_AVAILABLE",
+    "tool" : null,
+    "status" : "SUCCESS"
+  }, {
+    "requestId" : "7bad5694-f628-4e95-9e25-6b414257ec97",
+    "sequence" : 7,
+    "type" : "TERMINAL",
+    "tool" : null,
+    "status" : "SUCCESS"
+  } ],
+  "result" : {
+    "requestId" : "7bad5694-f628-4e95-9e25-6b414257ec97",
+    "status" : "SUCCESS",
+    "summary" : "已核验 2 项工具事实",
+    "evidence" : [ {
+      "ref" : "7bad5694-f628-4e95-9e25-6b414257ec97-1",
+      "tool" : "queryInventory"
+    }, {
+      "ref" : "7bad5694-f628-4e95-9e25-6b414257ec97-2",
+      "tool" : "querySalesStatistics"
+    } ],
+    "data" : [ {
+      "ref" : "7bad5694-f628-4e95-9e25-6b414257ec97-1",
+      "tool" : "queryInventory",
+      "shopId" : "shop-01",
+      "sku" : "SKU-01",
+      "date" : "2026-11-20",
+      "availableStock" : 17,
+      "grossPaid" : null,
+      "saleState" : null
+    }, {
+      "ref" : "7bad5694-f628-4e95-9e25-6b414257ec97-2",
+      "tool" : "querySalesStatistics",
+      "shopId" : "shop-01",
+      "sku" : null,
+      "date" : "2026-11-20",
+      "availableStock" : null,
+      "grossPaid" : 1288.30,
+      "saleState" : "PAID"
+    } ]
+  }
+}

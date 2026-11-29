@@ -1,0 +1,31 @@
+# Java, Node.js and browser validation artifacts
+**/target/
+**/node_modules/
+**/dist/
+**/.cache/
+**/.vite/
+**/.m2/
+*.tsbuildinfo
+*.log
+!poc/**/evidence/*.log
+
+# Local secrets and databases
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+*.sqlite*
+*.db
+/mysql-data/
+/local-data/
+/.workbuddy/
+
+# Editors and OS files
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db

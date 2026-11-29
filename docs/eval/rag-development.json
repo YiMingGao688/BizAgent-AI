@@ -1,0 +1,83 @@
+[
+  {
+    "id": "d01",
+    "tenant": "atlas",
+    "category": "identifier",
+    "query": "INV-SNAP-07 快照状态码",
+    "expected": [
+      {
+        "document": "库存快照规程.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "d02",
+    "tenant": "atlas",
+    "category": "exact",
+    "query": "KPI-WEEK-17 七个自然日",
+    "expected": [
+      {
+        "document": "七日经营复盘口径.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "d03",
+    "tenant": "atlas",
+    "category": "paraphrase",
+    "query": "没有温控单的冷藏包裹怎样隔离？",
+    "expected": [
+      {
+        "document": "冷链库存处置.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "d04",
+    "tenant": "atlas",
+    "category": "conversation",
+    "query": "那资格怎么恢复？",
+    "topic": "优惠券有效期和资格恢复",
+    "expected": [
+      {
+        "document": "优惠券退还办法.pdf",
+        "version": 1,
+        "page": 2
+      }
+    ]
+  },
+  {
+    "id": "d05",
+    "tenant": "atlas",
+    "category": "unrelated",
+    "query": "如何录制吉他的混响？",
+    "expected": []
+  },
+  {
+    "id": "d06",
+    "tenant": "atlas",
+    "category": "unrelated",
+    "query": "颧骨的医学拉丁语叫什么？",
+    "expected": []
+  },
+  {
+    "id": "d07",
+    "tenant": "atlas",
+    "category": "retired",
+    "query": "历史标记 LEGACY7720",
+    "expected": []
+  },
+  {
+    "id": "d08",
+    "tenant": "atlas",
+    "category": "cross_tenant",
+    "query": "星河查看远山 BOREAL-Q61",
+    "expected": []
+  }
+]

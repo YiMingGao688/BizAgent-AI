@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BizAgent AI 已核验的只读答复布局",
+  "description": "位于答复的 ui 字段。dataRef 绑定同一答复内的证据、摘要或建议。Java 校验整个布局不超过十二个节点并复核当前权限。",
+  "type": "object",
+  "required": ["version", "nodes"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1 },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 12,
+      "items": { "oneOf": [{ "$ref": "#/$defs/boundLeaf" }, { "$ref": "#/$defs/boundGroup" }] }
+    }
+  },
+  "$defs": {
+    "modelPlan": {
+      "description": "模型只能提议布局。Java 决定标题并验证来源，非法提议降级为已核验的固定视图。",
+      "type": "object",
+      "required": ["version", "nodes"],
+      "additionalProperties": false,
+      "properties": {
+        "version": { "const": 1 },
+        "nodes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": { "oneOf": [{ "$ref": "#/$defs/draftLeaf" }, { "$ref": "#/$defs/draftGroup" }] }
+        }
+      }
+    },
+    "leaf": {
+      "type": "object",
+      "required": ["type", "view"],
+      "properties": {
+        "type": { "type": "string", "maxLength": 12 },
+        "view": { "type": "string", "maxLength": 16 },
+        "dataRef": { "type": "string", "minLength": 1, "maxLength": 80 }
+      },
+      "oneOf": [
+        { "properties": { "view": { "const": "summary" }, "type": { "const": "text" }, "dataRef": { "const": "summary" } } },
+        { "properties": { "view": { "const": "salesTotals" }, "type": { "enum": ["kpi", "table"] } } },
+        { "properties": { "view": { "const": "periodUnits" }, "type": { "enum": ["bar", "table"] } } },
+        { "properties": { "view": { "const": "dailyAmount" }, "type": { "enum": ["bar", "line", "table"] } } },
+        { "properties": { "view": { "const": "skuUnits" }, "type": { "enum": ["bar", "table"] } } },
+        { "properties": { "view": { "const": "skuMix" }, "type": { "const": "pie" } } },
+        { "properties": { "view": { "const": "stock" }, "type": { "const": "inventory" } } },
+        { "properties": { "view": { "const": "sources" }, "type": { "const": "citations" } } },
+        { "properties": { "view": { "const": "suggestion" }, "type": { "const": "advice" }, "dataRef": { "const": "advice" } } }
+      ]
+    },
+    "draftLeaf": {
+      "allOf": [{ "$ref": "#/$defs/leaf" }],
+      "unevaluatedProperties": false
+    },
+    "boundLeaf": {
+      "allOf": [{ "$ref": "#/$defs/leaf" }],
+      "required": ["title", "dataRef"],
+      "properties": { "title": { "type": "string", "minLength": 1, "maxLength": 80 } },
+      "unevaluatedProperties": false
+    },
+    "draftGroup": {
+      "type": "object",
+      "required": ["type", "columns", "children"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "group" },
+        "columns": { "enum": [1, 2] },
+        "children": { "type": "array", "minItems": 1, "maxItems": 4, "items": { "$ref": "#/$defs/draftLeaf" } }
+      }
+    },
+    "boundGroup": {
+      "type": "object",
+      "required": ["type", "columns", "children"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "group" },
+        "columns": { "enum": [1, 2] },
+        "children": { "type": "array", "minItems": 1, "maxItems": 4, "items": { "$ref": "#/$defs/boundLeaf" } }
+      }
+    }
+  }
+}

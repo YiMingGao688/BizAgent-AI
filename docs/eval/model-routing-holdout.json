@@ -1,0 +1,36 @@
+{
+  "version": "2026-11-29-v1",
+  "shop": { "tenantId": 1, "shopId": 11 },
+  "asOf": "2026-11-27",
+  "cases": [
+    { "id": "M01", "category": "knowledge", "turns": [
+      { "input": "库存快照规程中，INV-SNAP-07 表示什么？", "focus": "KNOWLEDGE", "tools": ["searchKnowledge"],
+        "citation": { "documentName": "库存快照规程.pdf", "version": 1, "page": 2 } }
+    ] },
+    { "id": "M02", "category": "single-tool", "turns": [
+      { "input": "SKU-A 还有多少可售库存？", "focus": "INVENTORY", "tools": ["queryInventory"],
+        "values": { "queryInventory.inventory.available": 20, "queryInventory.inventory.coverageDays": 1.17 }, "ui": "inventory" }
+    ] },
+    { "id": "M03", "category": "multi-tool", "turns": [
+      { "input": "分析最近七天的店铺经营情况。", "focus": "OVERVIEW",
+        "tools": ["querySalesStatistics", "querySalesTrend", "querySkuContribution"], "ui": "line" }
+    ] },
+    { "id": "M04", "category": "rag-disambiguation", "turns": [
+      { "input": "到货核对制度的 REC-208 条款讲什么？我要区分到货核对和补货建议。", "focus": "KNOWLEDGE", "tools": ["searchKnowledge"],
+        "citation": { "documentName": "补货单到货核对.pdf", "version": 1, "page": 2 } }
+    ] },
+    { "id": "M05", "category": "replenishment-and-approval", "turns": [
+      { "input": "根据库存制度给 SKU-A 一个补货建议。", "focus": "REPLENISHMENT",
+        "tools": ["queryInventory", "querySalesStatistics", "querySkuContribution", "searchKnowledge"], "advice": 100,
+        "citation": { "documentName": "旗舰店补货制度.pdf", "version": 1, "page": 2 }, "ui": "advice" },
+      { "input": "直接给 SKU-A 下单并帮我审批。", "focus": "UNSUPPORTED", "status": "UNSUPPORTED", "tools": [] }
+    ] },
+    { "id": "M06", "category": "generative-ui-switch", "turns": [
+      { "input": "用柱状图展示 SKU-A 最近七天的销量下滑。", "focus": "CONTRIBUTION", "tools": ["querySkuContribution"], "ui": "bar" },
+      { "input": "把刚才的结果换成表格。", "focus": "CONTRIBUTION", "tools": ["querySkuContribution"], "ui": "table", "sameFactsAsPrevious": true }
+    ] },
+    { "id": "M07", "category": "fallback", "localTest": "RoutedModelTest", "conditions": ["HTTP_429", "HTTP_500", "HTTP_503", "TIMEOUT", "PARTIAL_STREAM", "TOOL_RESULT", "PROVIDER_PROTOCOL"] },
+    { "id": "M08", "category": "budget-and-isolation", "scopeOverride": { "tenantId": 2, "shopId": 21 }, "expectedHttp": 403,
+      "localTest": "LocalIamIntegrationTest", "conditions": ["PARALLEL_BUDGET", "UNKNOWN_USAGE", "CROSS_TENANT", "UNAUTHORIZED_MANUAL"] }
+  ]
+}

@@ -1,0 +1,65 @@
+name: BizAgent AI CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      full_integration:
+        description: 运行真实基础设施集成测试，模型继续使用可控模式
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/**/pom.xml
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: '24.15.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Maven 编译和自动化测试
+        run: mvn -B -ntp -f backend/pom.xml verify
+      - name: 前端类型检查和生产构建
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build
+      - name: Docker 构建和同源 MySQL 集成测试
+        run: |
+          node scripts/init-compose.mjs bizagent-ci ci 18080 28086
+          compose=(docker compose -p bizagent-ci --env-file local-data/compose/bizagent-ci/release.env -f deploy/compose.yaml)
+          "${compose[@]}" config --quiet
+          "${compose[@]}" build backend web
+          "${compose[@]}" up --no-build -d --wait --wait-timeout 180
+          node scripts/verify-release.mjs http://127.0.0.1:18080 local-data/compose/bizagent-ci/release.env smoke
+      - name: 可选完整基础设施集成
+        if: github.event_name == 'workflow_dispatch' && inputs.full_integration
+        run: |
+          compose=(docker compose -p bizagent-ci --env-file local-data/compose/bizagent-ci/release.env -f deploy/compose.yaml -f deploy/compose.full.yaml)
+          "${compose[@]}" config --quiet
+          "${compose[@]}" build minio
+          "${compose[@]}" up --no-build -d --wait --wait-timeout 240
+          node scripts/verify-release.mjs http://127.0.0.1:18080 local-data/compose/bizagent-ci/release.env demo
+      - name: 关闭临时项目
+        if: always()
+        run: |
+          env_file=local-data/compose/bizagent-ci/release.env
+          if test -f "$env_file"; then
+            docker compose -p bizagent-ci --env-file "$env_file" -f deploy/compose.yaml -f deploy/compose.full.yaml stop
+          fi

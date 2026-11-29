@@ -1,0 +1,82 @@
+name: bizagent
+
+services:
+  mysql:
+    image: mysql:8.4.13@sha256:8c233bad33d520a7aae1c1e619c3a9775f4a1ba2d463d692fada04ec7f40be00
+    environment:
+      MYSQL_DATABASE: bizagent_release
+      MYSQL_USER: bizagent_app
+      MYSQL_PASSWORD: ${BIZAGENT_DB_PASSWORD:?generate a deployment database password}
+      MYSQL_ROOT_PASSWORD: ${BIZAGENT_DB_ROOT_PASSWORD:?generate a deployment root password}
+    command:
+      - --innodb-buffer-pool-size=96M
+      - --max-connections=45
+      - --skip-name-resolve
+    healthcheck:
+      test: [CMD-SHELL, 'MYSQL_PWD="$$MYSQL_PASSWORD" mysql -h127.0.0.1 -ubizagent_app bizagent_release -Nse "SELECT 1"']
+      interval: 5s
+      timeout: 4s
+      retries: 15
+      start_period: 35s
+    volumes: [mysql-data:/var/lib/mysql]
+    networks: [data]
+    restart: unless-stopped
+    stop_grace_period: 60s
+    mem_limit: 800m
+    cpus: 2
+
+  backend:
+    image: bizagent/backend:${BIZAGENT_RELEASE:?set a release identifier}
+    build:
+      context: ../backend
+      args:
+        BIZAGENT_RELEASE: ${BIZAGENT_RELEASE:?set a release identifier}
+    environment:
+      SPRING_PROFILES_ACTIVE: local,compose
+      BIZAGENT_DB_URL: jdbc:mysql://mysql:3306/bizagent_release?sslMode=DISABLED&allowPublicKeyRetrieval=true&connectionTimeZone=UTC
+      BIZAGENT_DB_USER: bizagent_app
+      BIZAGENT_DB_PASSWORD: ${BIZAGENT_DB_PASSWORD:?generate a deployment database password}
+      BIZAGENT_SEED_PASSWORD: ${BIZAGENT_SEED_PASSWORD:?generate a deployment fixture password}
+      BIZAGENT_COOKIE_SECURE: ${BIZAGENT_COOKIE_SECURE:-false}
+      BIZAGENT_AI_MODE: controlled
+      BIZAGENT_KNOWLEDGE_EMBEDDING_MODE: 'off'
+    networks: [edge, data]
+    depends_on:
+      mysql: { condition: service_healthy }
+    healthcheck:
+      test: [CMD, curl, -fsS, --max-time, '2', 'http://127.0.0.1:8080/api/runtime']
+      interval: 8s
+      timeout: 4s
+      retries: 10
+      start_period: 25s
+    restart: unless-stopped
+    stop_grace_period: 60s
+    mem_limit: 800m
+    cpus: 2
+
+  web:
+    image: bizagent/web:${BIZAGENT_RELEASE:?set a release identifier}
+    build:
+      context: ../frontend
+      args:
+        BIZAGENT_RELEASE: ${BIZAGENT_RELEASE:?set a release identifier}
+    depends_on:
+      backend: { condition: service_healthy }
+    networks: [edge]
+    ports: ['127.0.0.1:${BIZAGENT_WEB_PORT:-18080}:8080']
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8080/healthz']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+    mem_limit: 96m
+    cpus: 1
+
+volumes:
+  mysql-data:
+
+networks:
+  edge:
+  data:
+    internal: true

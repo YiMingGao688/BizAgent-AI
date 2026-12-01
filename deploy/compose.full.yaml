@@ -117,11 +117,26 @@ services:
   mq-topics:
     image: *rocketmq
     entrypoint: [sh, -ec]
+    # mqadmin 失败时同样返回 0，端口可用也不代表 Broker 已完成初始化。
+    # 先等待 Broker 注册，再创建 Topic，并以 NameServer 返回的路由作为完成条件，避免首次部署丢失 Topic。
     command:
-      - >-
-        sh mqadmin updateTopic -n namesrv:9876 -c BizAgentKnowledgeCluster -t BizAgentKnowledgeIngest -r 1 -w 1 &&
-        sh mqadmin updateTopic -n namesrv:9876 -c BizAgentKnowledgeCluster -t BizAgentKnowledgeIngestDead -r 1 -w 1 &&
-        sh mqadmin updateSubGroup -n namesrv:9876 -c BizAgentKnowledgeCluster -g BizAgentKnowledgeWorker -r 3
+      - |
+        namesrv=namesrv:9876
+        cluster=BizAgentKnowledgeCluster
+        registered() { sh mqadmin clusterList -n "$$namesrv" 2>/dev/null | grep -q "^$$cluster[[:space:]]"; }
+        routed() { sh mqadmin topicRoute -n "$$namesrv" -t "$$1" 2>/dev/null | grep -q brokerAddrs; }
+        attempt=0
+        until registered || [ "$$attempt" -ge 60 ]; do attempt=$$((attempt + 1)); sleep 2; done
+        registered
+        for topic in BizAgentKnowledgeIngest BizAgentKnowledgeIngestDead; do
+          attempt=0
+          until sh mqadmin updateTopic -n "$$namesrv" -c "$$cluster" -t "$$topic" -r 1 -w 1 2>&1 | grep -q success && sleep 3 && routed "$$topic"; do
+            attempt=$$((attempt + 1))
+            [ "$$attempt" -lt 30 ] || exit 1
+            sleep 2
+          done
+        done
+        sh mqadmin updateSubGroup -n "$$namesrv" -c "$$cluster" -g BizAgentKnowledgeWorker -r 3 2>&1 | grep -q success
     depends_on:
       broker: { condition: service_healthy }
     environment:

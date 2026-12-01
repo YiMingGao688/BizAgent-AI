@@ -7,7 +7,7 @@
 在项目根目录使用 Docker Compose 和 Node.js 24。完整演示使用隔离数据库及模拟资料，默认模型为 `CONTROLLED`、向量为 `TEST_128`，不需要供应商凭据。
 
 ```powershell
-node scripts/init-compose.mjs bizagent-final v1.0.0 18080 28086
+node scripts/init-compose.mjs bizagent-final v1.0.0-r13fix 18080 28086
 $compose = @('-p','bizagent-final','--env-file','local-data/compose/bizagent-final/release.env','-f','deploy/compose.yaml','-f','deploy/compose.full.yaml')
 docker compose @compose build backend web minio
 docker compose @compose up --no-build -d --wait --wait-timeout 240

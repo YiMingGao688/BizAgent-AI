@@ -135,6 +135,14 @@
 - 华北 2 `qwen-plus` 最终两次请求成功绑定 SKU-A 20 件及库存卡。保留前两次未交付记录。累计 Qwen 4 次、Embedding 1 次满足本轮额度。真实向量从 RocketMQ 入库后发布两页 PDF，Milvus 中核实两个 1,024 维向量。
 - OpenTelemetry OTLP 导出至独立 Jaeger。核实同根的 MCP 联合、真实入库、审批与执行跨度。Maven `verify` 123 项通过，前端生产构建通过。使用第十一轮同一集合复测 285 次检索，复现 DENSE 及 BM25 指标。 [联调记录](eval/MCP-OBSERVABILITY.md)
 
+## 发布后修复与复验
+
+- 发布提交后仍有未提交改动：权限行锁与事件出口串行化（`IamAuthority`、会话互斥、`lockShopPermissions`、`lockReferences`）、V15 付费向量批次恢复与人工核对、历史游标、在途资格改为数据库查询，以及架构边界测试。本轮完成这些改动的编译、测试与部署复验。
+- 后端 `mvn verify` 在隔离回归库 `bizagent_rag_regression` 通过 124 项；启用 `BIZAGENT_MQ_TEST=true` 后，`KnowledgeRocketMqIntegrationTest` 在真实 Broker、MinIO 与 Milvus 上实际执行 6 项并全部通过，合计 130 项。`LocalIamIntegrationTest` 40 项含新增的交付期撤权、历史游标、主问题与在途单断言；`ArchitectureBoundaryTest` 2 项以 `jdeps` 校验模块只引用 `api` 包。
+- 全新数据卷首次部署实测 82 秒就绪。发现并修复 `mq-topics` 初始化竞态：`mqadmin` 失败同样返回 0，且端口可用不代表 Broker 已完成初始化，首次部署曾丢失 `BizAgentKnowledgeIngest` 主题。现以 Broker 注册和 NameServer 路由可见为完成条件并带重试。修复后重新从空卷部署，两个主题路由均可见，后端零次消费者等待。
+- 冒烟、五条演示与性能复测全部通过：10 份 PDF 异步入库 12.9 秒；概览问答先返回店铺事实、选定 SKU 后建议 100 件、执行后追问转为 `PENDING_REPLENISHMENT`；并发批准的一次响应为 `APPROVED`、另一次为 `EXECUTED`，随后读回同一回执且审计只有 1 条 `EXECUTED`。工作台 P95 64 ms、受理 P95 114 ms、首事件 P95 162 ms、完整单工具问答 P95 807 ms。
+- 发布实例升级至同一构建（标识 `v1.0.0-r13fix`），数据库随启动迁移至 V15。证据位于 `backend/target/round13-resume/`。
+
 ## 本地运行
 
 V1.0 优先从完整 Compose 的统一入口 `http://127.0.0.1:18080` 访问，Jaeger 本机诊断端口 `28086`。轻量和完整配置、版本识别及主机环境说明见 [部署指南](deploy/DEPLOYMENT.md)。以下 Windows 原生开发命令用于独立调试实例，之前的各轮地址只对应当时的验收证据。

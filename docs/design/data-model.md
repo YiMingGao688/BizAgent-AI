@@ -1,6 +1,6 @@
 # BizAgent AI V1.0 核心数据关系
 
-物理约束及字段以 [Flyway V1–V14](../../backend/bizagent-bootstrap/src/main/resources/db/migration) 为准。店铺及业务台账使用租户与店铺的组合范围。文档由 MySQL 控制当前版本的可见性，MinIO 保存原件并登记 SHA-256，Milvus 保存按版本区分的向量。下图以业务归属和查询关联为主，含部分逻辑关联。
+物理约束及字段以 [Flyway V1–V15](../../backend/bizagent-bootstrap/src/main/resources/db/migration) 为准。店铺及业务台账使用租户与店铺的组合范围。文档由 MySQL 控制当前版本的可见性，MinIO 保存原件并登记 SHA-256，Milvus 保存按版本区分的向量。下图以业务归属和查询关联为主，含部分逻辑关联。
 
 ```mermaid
 erDiagram
@@ -31,6 +31,9 @@ erDiagram
   KB_VERSION ||--o{ KB_CHUNK : segments
   KB_VERSION ||--o| KB_INGEST_TASK : ingests
   KB_INGEST_TASK ||--o{ KB_INGEST_OUTBOX : dispatches
+  KB_VERSION ||--o{ KB_EMBEDDING_BATCH : checkpoints
+  KB_VERSION ||--o{ KB_PAID_RETRY_REVIEW : reviews
+  SYS_USER ||--o{ KB_PAID_RETRY_REVIEW : reviews
   AGENT_TASK ||--o{ EXEC_REPLENISHMENT_DRAFT : provides_evidence
   BIZ_REPLENISHMENT_POLICY ||--o{ EXEC_REPLENISHMENT_DRAFT : applies_to
   EXEC_REPLENISHMENT_DRAFT ||--o{ EXEC_REPLENISHMENT_SUBMISSION : deduplicates
@@ -41,3 +44,4 @@ erDiagram
 - IAM 的 V14 `sys_tenant_member` 使用 `(tenant_id, user_id)` 作为主键。`enabled` 关闭本租户访问，`revision` 拒绝覆盖已更新的授权。角色与店铺变更整批保存，跨租户成员在其他租户的授权保持独立。 [IAM 表结构](iam-schema.md)
 - 商品、订单、库存、覆盖区间及金额口径由经营模块管理。 [业务 ER 图及聚合查询](business-schema.md)
 - 模型调用预算按租户、会话及分析任务复用 `ai_budget_guard`。路由策略保存在 `ai_route_policy`。技术调用记录用于核对模型用量及关联耗时。 [模型治理](../eval/MODEL-ROUTING.md)
+- V15 `kb_embedding_batch` 按「版本 + 切片偏移」保存已返回且校验通过的向量与文本摘要，重试时复用，发布或清理后删除；`kb_paid_retry_review` 记录未知付费结果的人工核对人、原任务与新受理任务，外部编号只进入审计表。

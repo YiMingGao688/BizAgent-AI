@@ -5,7 +5,7 @@
 使用支持 Compose 插件、BuildKit 的 Docker Engine，启动脚本使用 Node 24。Linux 镜像在本机 Docker Desktop 的 WSL 2 验证。完整方案优先为 Docker 提供约 8 GiB，以便同时构建和运行中间件。内存紧张时先运行轻量方案并按序构建。容量规划参考 [最终实测](../eval/FINAL-ACCEPTANCE.md)。
 
 ```bash
-node scripts/init-compose.mjs bizagent-final v1.0.0 18080 28086
+node scripts/init-compose.mjs bizagent-final v1.0.0-r13fix 18080 28086
 compose=(docker compose --parallel 1 -p bizagent-final --env-file local-data/compose/bizagent-final/release.env -f deploy/compose.yaml -f deploy/compose.full.yaml)
 "${compose[@]}" config --quiet
 "${compose[@]}" build backend web minio
@@ -16,7 +16,7 @@ compose=(docker compose --parallel 1 -p bizagent-final --env-file local-data/com
 | 方案 | 服务 | 用途 |
 | --- | --- | --- |
 | `deploy/compose.yaml` | Nginx、后端、MySQL | 经营台账、IAM、可控模型经营问答，适用低资源 CI 或轻量演示。知识入库停用。 |
-| 叠加 `deploy/compose.full.yaml` | 上述服务加 MinIO、Milvus（嵌入式 etcd）、RocketMQ NameServer 及 Broker/Proxy、独立 MCP、Jaeger | 完整演示知识入库、RAG、供应商联查和追踪。`mq-topics` 和 `state-permissions` 正常执行后退出。 |
+| 叠加 `deploy/compose.full.yaml` | 上述服务加 MinIO、Milvus（嵌入式 etcd）、RocketMQ NameServer 及 Broker/Proxy、独立 MCP、Jaeger | 完整演示知识入库、RAG、供应商联查和追踪。`mq-topics` 以 Broker 已注册且 NameServer 返回两个主题路由为完成条件，不满足时重试并以非 0 退出；`state-permissions` 只准备卷权限。二者成功后退出。 |
 
 浏览器统一访问 `http://127.0.0.1:18080`。Jaeger 使用独立本机诊断端口 `28086`，保留 72 小时的 Badger span。仅这两个端口映射到回环地址。数据库、向量、对象、MQ 和 MCP 端口均在 Compose 网络内。MinIO 使用固定 Git 提交和源码归档校验构建，镜像附 AGPL-3.0 许可。发布镜像前按相应许可提供源代码及声明。 [Compose 启动顺序](https://docs.docker.com/compose/how-tos/startup-order/) · [Jaeger Badger 配置](https://github.com/jaegertracing/jaeger/blob/v2.16.0/cmd/jaeger/config-badger.yaml) · [MinIO 上游提交](https://github.com/minio/minio/tree/9e49d5e7a648f00e26f2246f4dc28e6b07f8c84a)
 
@@ -61,3 +61,11 @@ node scripts/verify-release.mjs http://127.0.0.1:18080 local-data/compose/bizage
 冻结的 RAG 评估资料应导入独立评估实例，或在评估结束后将该资料库设为仅管理员可见。此安排避免干扰运营演示的制度召回。评估脚本和数据生成方式见 [RAG 评估目录](../eval/README.md)。为复核心跳，可短时暂停隔离实例的 Milvus，使用 `verify-release.mjs … heartbeat` 并在任务结束后恢复 Milvus。
 
 CI 默认进行 Maven 回归、前端类型检查、前端生产构建、容器构建及真实 MySQL 的同源端到端验证。手动触发可选择完整中间件集成；Windows 专属的旧库和旧 Broker 用例在配置隔离数据库及相应服务后运行。
+
+## 升级已运行实例
+
+保留卷、只更换应用镜像：把 `release.env` 的 `BIZAGENT_RELEASE` 改为新标识，重新构建 `backend`、`web`、`minio` 后执行 `up --no-build -d --wait`。后端启动时 Flyway 自动迁移到当前版本（V15 只新增两张表），知识库、会话和回执保留在卷中。发布实例已由 `v1.0.0` 升级为 `v1.0.0-r13fix` 并完成只读复验。
+
+## 真实 MQ 集成测试的前置条件
+
+6 项 `KnowledgeRocketMqIntegrationTest` 需要本机真实中间件：`deploy/knowledge-mq` 的 Broker（`127.0.0.1:28081`）、`deploy/knowledge` 的 MinIO（`19000`）与 Milvus（`29530`），并在 Milvus 中预建 `bizagent_r11_mq` 数据库；数据库使用 `bizagent_kb_mq_test`。以 `BIZAGENT_MQ_TEST=true` 启用，凭据变量与数据库测试相同，MinIO 使用 `BIZAGENT_MINIO_USER`、`BIZAGENT_MINIO_PASSWORD`。旧拓扑 `bizagent-knowledge` 的历史数据卷在多次非正常停机后可能无法启动 Milvus（`etcdserver: leader changed`），可用一个干净的临时 Milvus 实例替代，不影响测试结论。

@@ -2,7 +2,7 @@
 
 ## 运行基线
 
-本地入口 `http://127.0.0.1:18080`，Jaeger `http://127.0.0.1:28086`。Windows 11、物理内存 15.69 GiB，在 Docker Desktop WSL 2 的 Linux 容器验证。Docker Engine 29.5.3、Compose 5.1.4，Linux VM 内存上限约 7.59 GiB。发布标识 `v1.0.0`。试验隔离项目使用本地固定业务事实、`CONTROLLED`、`TEST_128`、FIXED 和 DENSE。真实供应商请求为零。
+本地入口 `http://127.0.0.1:18080`，Jaeger `http://127.0.0.1:28086`。Windows 11、物理内存 15.69 GiB，在 Docker Desktop WSL 2 的 Linux 容器验证。Docker Engine 29.5.3、Compose 5.1.4，Linux VM 内存上限约 7.59 GiB。发布标识 `v1.0.0`（发布后修复为 `v1.0.0-r13fix`）。试验隔离项目使用本地固定业务事实、`CONTROLLED`、`TEST_128`、FIXED 和 DENSE。真实供应商请求为零。
 
 完整方案中 Nginx、Spring Boot、MySQL、MinIO、Milvus、RocketMQ NameServer 与 Broker/Proxy、独立 MCP、Jaeger 运行。RocketMQ 的初始化和数据卷准备服务执行成功后退出。轻量方案运行 Nginx、应用及 MySQL。公网、独立 Linux 服务器和外层 TLS 入口待独立验收。
 
@@ -60,7 +60,24 @@ Nginx 同源登录、Session Cookie、CSRF、静态资源缓存和后端停机 J
 
 在 `bizagent-final` 停机后对五个卷做冷归档及 SHA-256 校验，再恢复到 `bizagent-restore`。隔离入口 18082 实际读回三轮会话、同一补货回执、原始 PDF、Milvus 第 2 页结果及全部 19 个历史 Jaeger spans。恢复后补货单总数 1。恢复实例结束后停止，主实例恢复 18080。延长退出窗口后，MySQL 和 Jaeger 计划停机正常退出。Milvus 2.6.27 在一次停机中记录 `context canceled` 并以 134 退出，重启后原集合、PDF 引用及业务读回均通过。
 
-Maven `verify` 汇总 123 项，119 项通过、4 项旧拓扑 MQ 用例因启用条件跳过、失败 0。此前四项通过的具体结果保存在 [第十二轮记录](MCP-OBSERVABILITY.md)，新 Compose 的真实入库、Broker 恢复和幂等另有实测。前端类型检查和生产构建通过，Edge 记录 11 条浏览器 SSE 事件、14 张实拍及零意外页面错误。GitHub Actions 配置在本地检查并执行了等效命令，尚无 GitHub 托管运行记录。复现命令见 [部署指南](../deploy/DEPLOYMENT.md)。
+Maven `verify` 在本机隔离库通过 124 项，启用真实中间件后 6 项 MQ 用例实际执行，合计 130 项、失败 0。此前四项旧拓扑 MQ 用例的具体结果保存在 [第十二轮记录](MCP-OBSERVABILITY.md)，发布后修复的复验见下节。前端类型检查和生产构建通过，Edge 记录 11 条浏览器 SSE 事件、14 张实拍及零意外页面错误。GitHub Actions 配置在本地检查并执行了等效命令，尚无 GitHub 托管运行记录。复现命令见 [部署指南](../deploy/DEPLOYMENT.md)。
+
+## 发布后修复复验（2026-12-01）
+
+发布提交之后仍有一批未提交改动，本轮在隔离实例 `bizagent-quality`（18120）上完成编译、测试与部署复验，随后把发布实例升级到同一构建。
+
+| 项目 | 结果 |
+| --- | --- |
+| 后端测试 | 隔离回归库 124 项通过；`BIZAGENT_MQ_TEST=true` 时 6 项 MQ 用例在真实 Broker、MinIO、Milvus 上执行并通过，合计 130 项 |
+| 权限与交付 | 新增交付期撤权用例：撤权提交被阻塞至当前事件写出（400 ms 超时），随后同一任务返回 403；历史游标在整页失效引用下仍能推进 |
+| 全新卷部署 | `down --volumes` 后 82 秒就绪；修复 `mq-topics` 竞态后两个主题路由可见，后端零次消费者等待 |
+| 五条演示 | 通过。10 份 PDF 异步入库 12.9 秒；概览先返回店铺事实，选定 SKU 后建议 100 件；执行后追问为 `PENDING_REPLENISHMENT` 且无数量 |
+| 并发审批 | 一次响应 `APPROVED`（无回执）、一次 `EXECUTED`（有回执）；随后读回同一回执；审计 SUBMITTED / DENIED / APPROVED / CLAIMED / EXECUTED 各 1 条 |
+| 数据库对账 | 模拟单 1 张（待到货、100 件）、提交记录 1 条、知识版本 10 个 `TEST_128` |
+| 性能 | 工作台 P95 64 ms；受理 P95 114 ms；首事件 P95 162 ms；完整单工具问答 P95 807 ms |
+| 前端 | 类型检查与生产构建通过；入口 172.43 kB（gzip 64.95 kB），图表块 533.92 kB（gzip 181.49 kB） |
+
+证据位于 `backend/target/round13-resume/`（`maven-verify-clean.log`、`maven-mq-2.log`、`compose-up.log`、`verify-smoke.log`、`verify-demo.log`、`verify-benchmark.log`、`demo-18120.json`）。
 
 脱敏原始证据保存在本机 `backend/target/round13-acceptance/`。主要文件为 `verify-final.log`、`frontend-build.log`、`smoke-18080.json`、`demo-18080.json`、`performance.json`、`browser.json`、`heartbeat.json`、`database-observations.txt`、`broker-pending-and-batch.txt`、`broker-recovered.json`、`restored-readback.json`、`restored-trace.txt`、`container-resources.txt`、`rag/metrics-test-holdout.json` 与 `source-audit.json`。
 
@@ -69,8 +86,8 @@ Maven `verify` 汇总 123 项，119 项通过、4 项旧拓扑 MQ 用例因启�
 | 优先级 | 事项及影响 |
 | --- | --- |
 | P0 验收缺口 | 真实 Qwen 七天分析和从真实 Qwen 到模拟回执仍需新额度。当前本机可重复交付可控链路，PRD 中对应真实模型条目保持未通过验收。公网 TLS 与生产账号须在获授权部署后核验。 |
-| P1 功能或质量 | 真实多轮、真实柱表切换、Qwen 自主组合 MCP/RAG 和跨供应商降级仍缺足够证据。KB-03 的质量目标未达到，AUTO 继续为实验功能。IAM 当前可维护已有租户成员，创建全局账号、维护管理员角色和 IAM 专项审计仍属后续管理范围。 |
-| P2 运维与体验 | 保留 ECharts 包体积告警和 Milvus 单机退出异常记录。外层反向代理的空闲超时、真实服务器性能、异机备份和监控告警仍需独立验证。单节点方案的恢复依赖停机备份。 |
+| P1 功能或质量 | 真实多轮、真实柱表切换、Qwen 自主组合 MCP/RAG 和跨供应商降级仍缺足够证据。KB-03 的质量目标未达到，AUTO 继续为实验功能。IAM 当前可维护已有租户成员，创建全局账号、维护管理员角色和 IAM 专项审计仍属后续管理范围。6 项 MQ 集成测试需要真实 Broker、MinIO、Milvus 以及预建的 `bizagent_r11_mq` 向量库，默认 CI 跳过。 |
+| P2 运维与体验 | 保留 ECharts 包体积告警和 Milvus 单机退出异常记录。旧拓扑 `bizagent-knowledge` 的数据卷在多次非正常停机后启动必现 `etcdserver: leader changed` panic，只影响历史测试向量，发布栈使用独立数据卷。同源响应仍重复一个 `X-Content-Type-Options` 头（后端与 Nginx 各发一次），无安全影响。外层反向代理的空闲超时、真实服务器性能、异机备份和监控告警仍需独立验证。单节点方案的恢复依赖停机备份。 |
 
 V1.0 功能范围冻结。后续只处理必要缺陷、积累已有功能实测证据及开展源码学习和求职准备。
 

@@ -1,25 +1,29 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
-const [origin, command, mode = 'test', suite = 'holdout'] = process.argv.slice(2)
+const [origin, command, mode = 'test', suite = 'holdout', strategyList] = process.argv.slice(2)
 assert.match(origin ?? '', /^http:\/\/127\.0\.0\.1:\d{4,5}$/)
-assert.ok(['seed', 'eval'].includes(command) && ['test', 'real'].includes(mode))
+assert.ok(['seed', 'eval'].includes(command) && ['test', 'real', 'real-all'].includes(mode))
 assert.ok(['development', 'holdout'].includes(suite))
-assert.ok(!(mode === 'real' && suite === 'development'), '真实请求仅运行冻结集合中的已授权样本')
+const real = mode !== 'test'
+assert.ok(!real || suite === 'holdout', '真实请求仅运行获准的冻结评估集')
+const allowed = ['DENSE', 'KEYWORD', 'HYBRID', 'HYBRID_RERANK', 'REWRITE_HYBRID_RERANK']
+const strategies = strategyList?.split(',') ?? allowed
+assert.ok(strategies.length && new Set(strategies).size === strategies.length && strategies.every(value => allowed.includes(value)))
 const output = process.env.BIZAGENT_RAG_EVAL_OUTPUT ?? 'backend/target/round9-verification'
 await mkdir(output, { recursive: true })
-const readJson = async file => JSON.parse(await readFile(file, 'utf8'))
 const runtime = await fetch(origin + '/api/runtime').then(response => response.json())
 assert.equal(runtime.application, 'bizagent-ai')
 assert.equal(runtime.profile, 'local')
-assert.equal(runtime.embedding, mode === 'real' ? 'text-embedding-v4' : 'TEST_128')
+assert.equal(runtime.embedding, real ? 'text-embedding-v4' : 'TEST_128')
 const password = process.env.BIZAGENT_EVAL_PASSWORD
 assert.ok(password, '请安全注入隔离开发账号口令')
-const catalog = await readJson('docs/eval/rag-corpus.json')
+const corpus = await readFile('docs/eval/rag-corpus.json')
+const catalog = JSON.parse(corpus)
 const roles = { atlas: [1, 11], boreal: [2, 21] }
-const strategies = ['DENSE', 'KEYWORD', 'HYBRID', 'HYBRID_RERANK', 'REWRITE_HYBRID_RERANK']
 
 class Session {
   cookies = new Map()
@@ -104,7 +108,7 @@ if (command === 'seed') {
       const created = await client.post(endpoint + scope, payload, 202).then(response => response.json())
       const finished = await waitVersion(conn, created, item.version)
       assert.equal(finished.pages, item.pages.length, name + ' PDF 页数')
-      assert.equal(finished.vectorSpace, mode === 'real' ? 'QWEN3_V4_1024' : 'TEST_128')
+      assert.equal(finished.vectorSpace, real ? 'QWEN3_V4_1024' : 'TEST_128')
       console.log('入库', tenant, name, 'v' + item.version, finished.chunks + ' 切片')
     }
     const rebuild = await client.post('/knowledge/libraries/' + library.id + '/keyword-index' + scope, {})
@@ -119,7 +123,8 @@ if (command === 'seed') {
   process.exit(0)
 }
 
-const frozen = await readJson('docs/eval/rag-' + suite + '.json')
+const frozenInput = await readFile('docs/eval/rag-' + suite + '.json')
+const frozen = JSON.parse(frozenInput)
 const cases = mode === 'real' ? frozen.filter(item => item.online) : frozen
 const locator = hit => [hit.documentName ?? hit.document, hit.version, hit.page].join('/')
 const records = []
@@ -163,7 +168,7 @@ for (const scenario of cases) {
       firstFused: report.fusedRanks.slice(0, 5), firstReranked: report.rerankRanks.slice(0, 5),
     })
   }
-  if (records.length % 40 === 0 || mode === 'real') console.log('已评估', scenario.id, records.length, '次检索')
+  if (records.length % 30 === 0 || mode === 'real') console.log('已评估', scenario.id, records.length, '次检索')
 }
 
 function percentile(data, fraction) {
@@ -207,8 +212,10 @@ function summarize(strategy) {
 }
 
 const metrics = strategies.map(summarize)
+const sha256 = content => createHash('sha256').update(content).digest('hex')
 await writeFile(path.join(output, 'metrics-' + mode + '-' + suite + '.json'),
-  JSON.stringify({ mode, suite, runtime, cases: cases.length, boundaries, metrics, records }, null, 2))
+  JSON.stringify({ mode, suite, runtime, cases: cases.length, corpusSha256: sha256(corpus),
+    questionsSha256: sha256(frozenInput), boundaries, metrics, records }, null, 2))
 console.table(metrics.map(({ strategy, recall5, mrr5, precision5, unrelatedRefused, unauthorizedOrRetired, p50, p95 }) =>
   ({ strategy, recall5, mrr5, precision5, unrelatedRefused, unauthorizedOrRetired, p50, p95 })))
 assert.ok(records.every(row => row.invalid.length === 0), '调试轨迹或最终引用包含无效版本')

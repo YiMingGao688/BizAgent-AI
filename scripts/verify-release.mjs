@@ -4,7 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const [origin, envFile, mode = 'smoke', argument] = process.argv.slice(2)
-const output = 'backend/target/round13-acceptance'
+const output = process.env.BIZAGENT_RELEASE_EVIDENCE ?? 'backend/target/round13-acceptance'
 const atlas = { tenantId: 1, shopId: 11 }
 const boreal = { tenantId: 2, shopId: 21 }
 const pathTo = (path, scope = atlas) => path + '?' + new URLSearchParams(scope)
@@ -15,7 +15,7 @@ const value = key => releaseEnv.find(line => line.startsWith(key + '='))?.slice(
 const password = value('BIZAGENT_SEED_PASSWORD')
 assert.match(origin ?? '', /^http:\/\/127\.0\.0\.1:\d{4,5}$/)
 assert.equal(new URL(origin).port, value('BIZAGENT_WEB_PORT'))
-assert.ok(['smoke', 'demo', 'benchmark', 'enqueue', 'wait', 'readback', 'heartbeat'].includes(mode))
+assert.ok(['smoke', 'demo', 'real-core', 'benchmark', 'enqueue', 'wait', 'readback', 'heartbeat'].includes(mode))
 if (mode === 'enqueue' || mode === 'wait') assert.match(argument ?? 'broker', /^[a-z0-9-]{1,32}$/)
 assert.ok(/^[0-9a-f]{48}$/.test(password ?? ''), '需要使用脚本生成的独立演示口令')
 await mkdir(output, { recursive: true })
@@ -27,10 +27,11 @@ assert.equal(runtime.application, 'bizagent-ai')
 assert.equal(runtime.release, value('BIZAGENT_RELEASE'))
 assert.equal(runtime.release, probe.headers.get('x-bizagent-expected-release'))
 assert.equal(String(runtime.port), probe.headers.get('x-bizagent-expected-port'))
-assert.equal(runtime.model.mode, 'CONTROLLED', '最终回归只允许使用可控模型')
+assert.equal(runtime.model.mode, mode === 'real-core' ? 'DASHSCOPE' : 'CONTROLLED')
+if (mode === 'real-core') assert.equal(runtime.model.name, 'qwen-plus')
 if (mode !== 'smoke') {
   assert.equal(runtime.knowledgeQueue, 'rocketmq')
-  assert.equal(runtime.embedding, 'TEST_128')
+  assert.equal(runtime.embedding, mode === 'real-core' ? 'text-embedding-v4' : 'TEST_128')
 }
 
 /** 保持浏览器同源的 Session 和 CSRF 语义，凭据只存在于内存。 */
@@ -319,20 +320,47 @@ async function demo() {
   await outside.request('GET', pathTo(`/agent/tasks/${risk.id}/events`, boreal), { expected: 404 })
   await owner.request('GET', pathTo(`/agent/tasks/${risk.id}/events`, { tenantId: 1, shopId: 12 }), { expected: 403 })
 
-  const approvalChat = (await conversation(owner)).id
-  const recommendation = await ask(owner, approvalChat, '根据公司的补货制度，帮我处理 SKU-A 的库存不足问题。')
-  assert.equal(recommendation.result.advice.status, 'SUGGESTED')
-  // 演示已验收时复用原回执，每次复跑只执行只读问答。
+  const core = await replenishmentCore(owner, supervisor, outside)
+  const history = await (await connect('atlas.ops')).get(pathTo(`/agent/conversations/${chat}/messages`))
+  assert.equal(history.length, 3)
+  const result = { runtime, documents, policy, batchMs, stock, coverage, decline, chart, table, risk, ...core }
+  await save('demo-' + new URL(origin).port, result)
+  console.log(JSON.stringify({ batchMs, documents: documents.length, chat, chart: chartChat, risk: riskChat,
+    approvalChat: core.approvalChat, approval: core.approval.id, trace: risk.id, stock: stock.id,
+    tools: risk.events.filter(event => event.event === 'tool_completed') }))
+}
+
+/** 从未指定 SKU 的真实业务问题开始，回读统计和趋势后再选品并人工审批。 */
+async function replenishmentCore(owner, supervisor, outside) {
   const suffix = new URL(origin).port
+  const approvalChat = (await conversation(owner)).id
+  const report = await ask(owner, approvalChat, '帮我分析最近七天的店铺经营情况，找出销量下降的原因，并给出补货建议。', { reconnect: true })
+  await save('primary-report-' + suffix, report)
+  assert.equal(report.result.model.mode, runtime.model.mode)
+  assert.equal(report.result.focus, 'OVERVIEW')
+  assert.equal(fact(report, 'querySalesStatistics').statistics.current.units, 840)
+  assert.equal(fact(report, 'querySalesStatistics').statistics.previous.units, 1000)
+  assert.equal(fact(report, 'querySalesTrend').trend.length, 7)
+  const largest = fact(report, 'querySkuContribution').contribution.rows[0]
+  assert.equal(largest.sku, 'SKU-A')
+  assert.equal(largest.delta, -120)
+  assert.equal(report.result.advice, null)
+
+  const question = '我确认先看 SKU-A。请结合现有库存、近七天销量和公司的生效补货制度给出补货建议。'
+  const recommendation = await ask(owner, approvalChat, question)
+  await save('primary-advice-' + suffix, recommendation)
+  assert.equal(recommendation.result.model.mode, runtime.model.mode)
   const previous = await readFile(`${output}/approval-${suffix}.json`, 'utf8').then(JSON.parse).catch(error => {
     if (error.code === 'ENOENT') return null
     throw error
   })
   let final
+  let concurrent = []
   const resumeId = previous?.id ?? argument
   if (resumeId) assert.match(resumeId, /^[a-f0-9-]{36}$/)
-  const preview = resumeId ? await owner.get(pathTo(`${execution}/${resumeId}`))
-    : await owner.post(`${execution}/previews`, { ...atlas, taskId: recommendation.id })
+  const saved = resumeId ? await owner.get(pathTo(`${execution}/${resumeId}`)) : null
+  assert.equal(recommendation.result.advice.status, saved?.state === 'EXECUTED' ? 'PENDING_REPLENISHMENT' : 'SUGGESTED')
+  const preview = saved ?? await owner.post(`${execution}/previews`, { ...atlas, taskId: recommendation.id })
   assert.equal(preview.proposal.quantity, 100)
   assert.equal(preview.citation.page, 2)
   const clientKey = previous?.clientKey ?? randomUUID()
@@ -347,20 +375,39 @@ async function demo() {
     const decision = { ...atlas, revision: pending[0].revision, approve: true, reason: '' }
     await owner.request('POST', `${execution}/${preview.id}/decision`, { payload: decision, expected: 403 })
     const completed = await Promise.all([1, 2].map(() => supervisor.post(`${execution}/${preview.id}/decision`, decision)))
+    // 并发批准只保证单一执行者：后到请求读回的原状态可能仍在执行，尚无回执。
+    for (const draft of completed) assert.ok(['APPROVED', 'EXECUTING', 'VERIFYING', 'EXECUTED'].includes(draft.state), draft.state)
+    concurrent = completed.map(draft => ({ state: draft.state, hasReceipt: Boolean(draft.receipt) }))
+    const receipts = completed.map(draft => draft.receipt).filter(Boolean)
+    for (const receipt of receipts) assert.deepEqual(receipt, receipts[0])
     final = await supervisor.get(pathTo(`${execution}/${preview.id}`))
-    assert.deepEqual(completed[0].receipt, completed[1].receipt)
+    assert.equal(final.state, 'EXECUTED')
+    // 执行完成后的重复批准只读回原批准版本，不产生第二张单。
+    assert.deepEqual((await supervisor.post(`${execution}/${preview.id}/decision`, decision)).receipt, final.receipt)
   } else throw new Error(`草案 ${preview.id} 当前状态 ${preview.state} 不可复用`)
   assert.equal(final.state, 'EXECUTED')
   assert.equal(final.receipt.status, 'PENDING_RECEIPT')
   assert.equal(final.receipt.quantity, 100)
   assert.equal(final.audit.filter(event => event.actionCode === 'EXECUTED').length, 1)
   await outside.request('GET', pathTo(`${execution}/${final.id}`, boreal), { expected: 404 })
-  const history = await (await connect('atlas.ops')).get(pathTo(`/agent/conversations/${chat}/messages`))
-  assert.equal(history.length, 3)
-  const result = { runtime, documents, policy, batchMs, stock, coverage, decline, chart, table, risk, recommendation, approvalChat, approval: final }
-  await save('demo-' + new URL(origin).port, result)
-  console.log(JSON.stringify({ batchMs, documents: documents.length, chat, chart: chartChat, risk: riskChat, approvalChat,
-    approval: final.id, trace: risk.id, stock: stock.id, tools: risk.events.filter(event => event.event === 'tool_completed') }))
+  const inTransit = preview.state === 'EXECUTED' ? recommendation : await ask(owner, approvalChat, question)
+  assert.equal(inTransit.result.advice.status, 'PENDING_REPLENISHMENT')
+  assert.equal(inTransit.result.advice.quantity, null)
+  return { report, recommendation, inTransit, approvalChat, approval: final, concurrentApprovals: concurrent }
+}
+
+/** 仅在配置的获批真实模型及向量环境核验主链，使用独立模拟库。 */
+async function realCore() {
+  const admin = await connect('atlas.admin')
+  const owner = await connect('atlas.ops')
+  const supervisor = await connect('atlas.supervisor')
+  const outside = await connect('boreal.ops')
+  const policy = await ready(admin, await queueFile(admin, atlas, '补货制度', { policy: true }))
+  assert.equal(policy.version.vectorSpace, 'QWEN3_V4_1024')
+  const core = await replenishmentCore(owner, supervisor, outside)
+  await save('real-core-' + new URL(origin).port, { runtime, policy, ...core })
+  console.log(JSON.stringify({ model: runtime.model.name, report: core.report.id, recommendation: core.recommendation.id,
+    approval: core.approval.id, inTransit: core.inTransit.id, receipt: core.approval.receipt.number }))
 }
 
 function stats(numbers) {
@@ -411,6 +458,7 @@ async function readback() {
 
 if (mode === 'smoke') await smoke()
 if (mode === 'demo') await demo()
+if (mode === 'real-core') await realCore()
 if (mode === 'benchmark') await benchmark()
 if (mode === 'readback') await readback()
 if (mode === 'heartbeat') {

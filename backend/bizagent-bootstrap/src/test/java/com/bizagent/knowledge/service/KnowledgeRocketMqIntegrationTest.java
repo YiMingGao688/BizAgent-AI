@@ -30,10 +30,12 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 
@@ -59,13 +61,24 @@ class KnowledgeRocketMqIntegrationTest {
         options.add("bizagent.iam.seed-password", () -> System.getenv("BIZAGENT_IAM_TEST_LOGIN_PASSWORD"));
         options.add("bizagent.ai.mode", () -> "controlled");
         options.add("bizagent.knowledge.ingest.transport", () -> "rocketmq");
-        options.add("bizagent.knowledge.ingest.endpoint", () -> "127.0.0.1:28081");
+        options.add("bizagent.knowledge.ingest.endpoint", KnowledgeRocketMqIntegrationTest::mqEndpoint);
         options.add("bizagent.knowledge.ingest.retry-seconds", () -> 1);
         options.add("bizagent.knowledge.embedding.mode", () -> "test");
-        options.add("bizagent.knowledge.minio.url", () -> "http://127.0.0.1:19000");
+        options.add("bizagent.knowledge.minio.url", () -> "http://127.0.0.1:" + testPort("MINIO", 19000));
         options.add("bizagent.knowledge.minio.bucket", () -> "bizagent-r11-mq");
-        options.add("bizagent.knowledge.milvus.url", () -> "http://127.0.0.1:29530");
+        options.add("bizagent.knowledge.milvus.url", () -> "http://127.0.0.1:" + testPort("MILVUS", 29530));
         options.add("bizagent.knowledge.milvus.database", () -> "bizagent_r11_mq");
+    }
+
+    /** 可切换隔离 Compose 的回环端口，测试不会向工程外部服务发请求。 */
+    private static int testPort(String service, int fallback) {
+        int port = Integer.parseInt(System.getenv().getOrDefault("BIZAGENT_MQ_TEST_" + service + "_PORT", Integer.toString(fallback)));
+        if (port < 1 || port > 65535) throw new IllegalArgumentException("Invalid test port");
+        return port;
+    }
+
+    private static String mqEndpoint() {
+        return "127.0.0.1:" + testPort("BROKER", 28081);
     }
 
     @LocalServerPort int port;
@@ -194,6 +207,73 @@ class KnowledgeRocketMqIntegrationTest {
         }
     }
 
+    @Test
+    void completedEmbeddingBatchSurvivesExhaustedBudgetAndIsNotSentTwice() throws Exception {
+        var budgetRestored = new AtomicBoolean();
+        var firstBatch = new AtomicInteger();
+        var lastBatch = new AtomicInteger();
+        doAnswer(call -> {
+            if (call.<List<String>>getArgument(0).size() == EmbeddingVectors.BATCH) {
+                firstBatch.incrementAndGet();
+                call.<Runnable>getArgument(3).run();
+            } else {
+                if (!budgetRestored.get()) throw new KnowledgeUnavailable("EMBEDDING_BUDGET_EXHAUSTED");
+                lastBatch.incrementAndGet();
+                call.<Runnable>getArgument(3).run();
+            }
+            return call.callRealMethod();
+        }).when(embeddings).encode(anyList(), eq(false), any(), any());
+        try (var admin = login("atlas.admin")) {
+            long lib = library(admin);
+            long doc = upload(admin, "/libraries/" + lib + "/documents", pdf(TEXT, 11), "MQ 部分批次恢复.pdf").path("id").asLong();
+            var stopped = await(admin, doc, v -> v.path("status").asText().equals("FAILED"));
+            long id = stopped.path("id").asLong();
+            assertEquals("EMBEDDING_BUDGET_EXHAUSTED", stopped.path("error").asText());
+            assertTrue(stopped.path("retryAllowed").asBoolean());
+            assertFalse(stopped.path("paidReviewRequired").asBoolean());
+            assertEquals(1, checkpoints(id));
+            budgetRestored.set(true);
+            read(write(admin, "/documents/" + doc + "/versions/" + id + "/retry" + SCOPE, Map.of()), 202);
+            var finished = await(admin, doc, v -> v.path("status").asText().equals("READY"));
+            assertEquals(11, finished.path("chunks").asInt());
+            assertEquals(1, firstBatch.get());
+            assertEquals(1, lastBatch.get());
+            assertEquals(0, checkpoints(id));
+        }
+    }
+
+    @Test
+    void anEndedUnknownCallRequiresExplicitAuditedReviewBeforeRetry() throws Exception {
+        doAnswer(call -> {
+            call.<Runnable>getArgument(3).run();
+            throw new KnowledgeUnavailable("EMBEDDING_TIMEOUT");
+        }).when(embeddings).encode(anyList(), eq(false), any(), any());
+        try (var admin = login("atlas.admin"); var operator = login("atlas.ops")) {
+            long lib = library(admin);
+            long doc = upload(admin, "/libraries/" + lib + "/documents", pdf(TEXT), "MQ 账单核对恢复.pdf").path("id").asLong();
+            var stopped = await(admin, doc, v -> v.path("status").asText().equals("FAILED"));
+            long id = stopped.path("id").asLong();
+            var path = "/documents/" + doc + "/versions/" + id + "/retry" + SCOPE;
+            assertTrue(stopped.path("paidReviewRequired").asBoolean());
+            assertEquals(409, write(admin, path, Map.of()).statusCode());
+            assertEquals(400, write(admin, path, Map.of("providerReference", "invalid reference")).statusCode());
+            assertEquals(403, write(operator, path, Map.of("providerReference", "BILL-TEST-2026")).statusCode());
+            doCallRealMethod().when(embeddings).encode(anyList(), eq(false), any(), any());
+            read(write(admin, path, Map.of("providerReference", "BILL-TEST-2026")), 202);
+            var finished = await(admin, doc, v -> v.path("status").asText().equals("READY"));
+            assertEquals(2, finished.path("attempts").asInt());
+            assertEquals(1, jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM kb_paid_retry_review r JOIN sys_user u ON u.id=r.reviewer_id
+                    WHERE r.version_id=? AND r.previous_trace_id=? AND r.retry_trace_id=?
+                      AND r.provider_reference='BILL-TEST-2026' AND u.username='atlas.admin'
+                    """, Integer.class, id, stopped.path("traceId").asText(), finished.path("traceId").asText()));
+        }
+    }
+
+    private int checkpoints(long version) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM kb_embedding_batch WHERE version_id=?", Integer.class, version);
+    }
+
     private long library(HttpClient client) throws Exception {
         return read(write(client, "/libraries" + SCOPE,
                 Map.of("name", "MQ 回归 " + UUID.randomUUID(), "adminOnly", false)), 201).path("id").asLong();
@@ -226,15 +306,21 @@ class KnowledgeRocketMqIntegrationTest {
     }
 
     private byte[] pdf(String text) throws Exception {
+        return pdf(text, 1);
+    }
+
+    private byte[] pdf(String text, int pages) throws Exception {
         try (var document = new PDDocument(); var output = new ByteArrayOutputStream()) {
-            var page = new PDPage();
-            document.addPage(page);
-            try (var stream = new PDPageContentStream(document, page)) {
-                stream.beginText();
-                stream.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 12);
-                stream.newLineAtOffset(40, 700);
-                stream.showText(text);
-                stream.endText();
+            for (int pageNumber = 1; pageNumber <= pages; pageNumber++) {
+                var page = new PDPage();
+                document.addPage(page);
+                try (var stream = new PDPageContentStream(document, page)) {
+                    stream.beginText();
+                    stream.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 12);
+                    stream.newLineAtOffset(40, 700);
+                    stream.showText(pages == 1 ? text : text + " Page " + pageNumber + ".");
+                    stream.endText();
+                }
             }
             document.save(output);
             return output.toByteArray();
@@ -243,7 +329,7 @@ class KnowledgeRocketMqIntegrationTest {
 
     private void replay(String id, int times) throws Exception {
         var factory = ClientServiceProvider.loadService();
-        var configuration = ClientConfiguration.newBuilder().setEndpoints("127.0.0.1:28081").enableSsl(false)
+        var configuration = ClientConfiguration.newBuilder().setEndpoints(mqEndpoint()).enableSsl(false)
                 .setRequestTimeout(Duration.ofSeconds(3)).setMaxStartupAttempts(1).build();
         try (var sender = factory.newProducerBuilder().setClientConfiguration(configuration).setTopics(KnowledgeRocketMq.INGEST)
                 .setMaxAttempts(1).build()) {

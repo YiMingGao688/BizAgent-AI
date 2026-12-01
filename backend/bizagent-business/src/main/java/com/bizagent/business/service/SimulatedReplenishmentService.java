@@ -47,7 +47,7 @@ public class SimulatedReplenishmentService implements ReplenishmentOperations {
         var stock = queries.skuInventory(actor, sku);
         var contributions = queries.salesContribution(actor, BusinessQueries.SIMULATED_ANALYSIS_DATE, 7);
         var units = contributions.rows().stream().filter(row -> sku.equals(row.sku())).findFirst().orElse(null);
-        var decision = ReplenishmentAdvice.evaluate(shop.tenantId(), shop.id(), stock, contributions.summary(), units, true);
+        var decision = ReplenishmentAdvice.evaluate(stock, contributions.summary(), units, true, false);
         if (decision.quantity() == null) throw invalid(decision.message());
         return Proposal.of(stock, contributions.summary(), units, active, decision.quantity());
     }

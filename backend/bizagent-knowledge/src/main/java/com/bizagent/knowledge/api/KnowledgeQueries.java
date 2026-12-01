@@ -50,6 +50,14 @@ public interface KnowledgeQueries {
     void requireReferences(IamSession current, Collection<String> chunkIds);
 
     /**
+     * 在调用方的交付事务中持有当前引用、有效版本和知识库受众的权威行锁。
+     * @param current 已经锁定所需 IAM 权限的当前用户
+     * @param chunkIds 本轮交付所依赖的引用
+     * @throws org.springframework.security.access.AccessDeniedException 任一引用已失效或不可见
+     */
+    void lockReferences(IamSession current, Collection<String> chunkIds);
+
+    /**
      * 新草案提交前复核制度切片、当前发布版及可读原件。无需新的付费检索。
      *
      * @param current 发起人当前的可信店铺身份

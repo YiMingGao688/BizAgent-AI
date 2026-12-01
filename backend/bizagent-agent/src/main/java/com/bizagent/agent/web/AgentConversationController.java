@@ -63,12 +63,15 @@ class AgentConversationController {
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 
-    /** 按任务返回问答对，使前端可同时恢复已交付历史和未完成任务。 */
+    /** 保留问答数组契约，通过响应头返回基于源记录的下一页位置。 */
     @GetMapping("/conversations/{id}/messages")
     ResponseEntity<List<Task>> messages(@RequestAttribute(IamRequestAccess.REQUEST_ATTRIBUTE) IamRequestAccess access,
                                         @PathVariable UUID id, @RequestParam long tenantId, @RequestParam long shopId,
                                         @RequestParam(defaultValue = "0") int offset) {
-        return uncached(conversations.history(bind(access, tenantId, shopId), id.toString(), offset));
+        var page = conversations.history(bind(access, tenantId, shopId), id.toString(), offset);
+        var reply = ResponseEntity.ok().cacheControl(CacheControl.noStore());
+        if (page.nextOffset() != null) reply.header("X-BizAgent-Next-Offset", page.nextOffset().toString());
+        return reply.body(page.items());
     }
 
     @PostMapping("/conversations/{id}/tasks")

@@ -15,6 +15,7 @@ import com.bizagent.agent.dto.AgentAnswer.SupplierStatus;
 import com.bizagent.business.api.query.BusinessQueries;
 import com.bizagent.business.api.query.BusinessQueries.SalesSummary;
 import com.bizagent.business.api.query.ReplenishmentAdvice;
+import com.bizagent.iam.api.IamSession;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.core.JacksonException;
@@ -81,11 +82,13 @@ final class AgentResultDecoder {
             case SUPPLY_RISK -> Set.of(INVENTORY.name, CONTRIBUTION.name, KNOWLEDGE.name, SUPPLIER.name);
             case CLARIFY, UNSUPPORTED -> Set.of();
         };
-        var selected = bindEvidence(turn, tree.get("evidence"), required);
-        if (focus == Focus.OVERVIEW
-                && selected.values().stream().map(fact -> fact.arguments().get("days")).distinct().count() != 1) {
-            throw invalid(turn, "EVIDENCE_PERIOD");
-        }
+        Set<String> optional = switch (focus) {
+            case OVERVIEW -> Set.of(KNOWLEDGE.name);
+            case REPLENISHMENT -> Set.of(TREND.name);
+            default -> Set.of();
+        };
+        var selected = bindEvidence(turn, tree.get("evidence"), required, optional);
+        if (focus == Focus.OVERVIEW || focus == Focus.REPLENISHMENT) requireConsistentPeriod(turn, focus, selected);
         Status status = switch (focus) {
             case CLARIFY -> Status.CLARIFY;
             case UNSUPPORTED -> Status.UNSUPPORTED;
@@ -95,7 +98,8 @@ final class AgentResultDecoder {
         var summary = switch (focus) {
             case CLARIFY -> "请确认要查询的周期或 SKU，并在顶部选择需要查看的单个店铺。";
             case UNSUPPORTED -> "经营助手提供只读经营分析，可结合当前店铺有权访问的销量、库存和企业制度给出补货建议。";
-            case AMOUNT, UNITS, OVERVIEW -> sales(focus, ((Statistics) selected.get(STATISTICS.name).data()).statistics());
+            case AMOUNT, UNITS -> sales(focus, ((Statistics) selected.get(STATISTICS.name).data()).statistics());
+            case OVERVIEW -> overview(selected);
             case INVENTORY, COVERAGE -> inventory(focus, (Inventory) selected.get(INVENTORY.name).data());
             case CONTRIBUTION -> {
                 var fact = selected.get(CONTRIBUTION.name);
@@ -125,13 +129,15 @@ final class AgentResultDecoder {
                 layout == null ? null : layout.ui());
     }
 
-    /** 未指定某项引用时只接受当轮唯一的同工具结果。有多个候选时模型须显式选择。 */
-    private Map<String, Evidence> bindEvidence(BusinessTurn turn, JsonNode references, Set<String> required) {
+    /** 核心证据缺省只绑定唯一结果，附加证据须显式引用同轮允许的工具结果。 */
+    private Map<String, Evidence> bindEvidence(BusinessTurn turn, JsonNode references, Set<String> required,
+                                               Set<String> optional) {
         var observed = turn.evidence();
         var selected = new LinkedHashMap<String, Evidence>();
         for (var value : references) {
             var fact = value.isString() ? observed.get(value.asString()) : null;
-            if (fact == null || !required.contains(fact.tool()) || selected.putIfAbsent(fact.tool(), fact) != null) {
+            if (fact == null || !required.contains(fact.tool()) && !optional.contains(fact.tool())
+                    || selected.putIfAbsent(fact.tool(), fact) != null) {
                 throw invalid(turn, "EVIDENCE_REFERENCE");
             }
         }
@@ -145,6 +151,27 @@ final class AgentResultDecoder {
             selected.put(tool, candidates.getFirst());
         }
         return selected;
+    }
+
+    /** 店铺概览要求全店贡献榜。组合视图中统计、逐日趋势和贡献使用同一分析窗口。 */
+    private void requireConsistentPeriod(BusinessTurn turn, Focus focus, Map<String, Evidence> selected) {
+        var window = selected.get(STATISTICS.name).arguments().get("days");
+        var contributions = selected.get(CONTRIBUTION.name).arguments();
+        var trend = selected.get(TREND.name);
+        if (!window.equals(contributions.get("days"))
+                || trend != null && !window.equals(trend.arguments().get("days"))
+                || focus == Focus.OVERVIEW && contributions.containsKey("sku")) {
+            throw invalid(turn, "EVIDENCE_PERIOD");
+        }
+    }
+
+    /** 推导店铺的支付变化与最大下降贡献，补货数量等用户选定 SKU 后再计算。 */
+    private String overview(Map<String, Evidence> selected) {
+        var totals = ((Statistics) selected.get(STATISTICS.name).data()).statistics();
+        var rankings = (Contribution) selected.get(CONTRIBUTION.name).data();
+        return sales(Focus.OVERVIEW, totals) + contribution(rankings, null)
+                + (selected.containsKey(KNOWLEDGE.name)
+                    ? knowledgeSummary(selected) + "可选定一个 SKU 继续核查库存及补货资格。" : "");
     }
 
     /** 只描述通过来源校验的检索状态，具体制度内容由下方引用原页承担。 */
@@ -167,8 +194,9 @@ final class AgentResultDecoder {
         boolean sameQuery = stock.sku().equals(contribution.arguments().get("sku"))
                 && Integer.valueOf(7).equals(contribution.arguments().get("days"))
                 && Integer.valueOf(7).equals(selected.get(STATISTICS.name).arguments().get("days"));
-        return ReplenishmentAdvice.evaluate(turn.scope().tenantId(), turn.scope().shopId(),
-                stock, sales, sameQuery ? units : null, policyMatches(turn, selected));
+        var current = turn.requireCurrent();
+        return ReplenishmentAdvice.evaluate(stock, sales, sameQuery ? units : null, policyMatches(current, selected),
+                business.hasPendingReplenishment(current, stock.id()));
     }
 
     /** 只用当轮同 SKU 的七日支付数据、生效制度和校验后的模拟交期预测断货风险。 */
@@ -188,7 +216,7 @@ final class AgentResultDecoder {
                 && sales.rows().size() == 1 && sales.rows().getFirst().sku().equals(stock.sku())
                 && sales.rows().getFirst().currentUnits() == stock.paidUnits();
         if (!verifiedSales || stock.available() == null || stock.snapshotAt() == null || quote.status() != SupplierStatus.AVAILABLE
-                || !policyMatches(turn, selected)) {
+                || !policyMatches(turn.requireCurrent(), selected)) {
             return summary + "当前库存、近七日销量、生效制度或交期证据不足，暂无法判断交付前的断货风险。";
         }
         var normalizedStock = BigDecimal.valueOf(stock.available()).multiply(BigDecimal.valueOf(7));
@@ -205,9 +233,9 @@ final class AgentResultDecoder {
     }
 
     /** 在当前授权下读取仍生效的规则版本，要求本轮有效 PDF 引用能绑定同一规则。 */
-    private boolean policyMatches(BusinessTurn turn, Map<String, Evidence> selected) {
+    private boolean policyMatches(IamSession current, Map<String, Evidence> selected) {
         var knowledge = ((Knowledge) selected.get(KNOWLEDGE.name).data()).knowledge();
-        String active = business.activeReplenishmentPolicy(turn.requireCurrent());
+        String active = business.activeReplenishmentPolicy(current);
         return active != null && knowledge.references().stream().anyMatch(ref -> active.equals(ref.policyCode()));
     }
 

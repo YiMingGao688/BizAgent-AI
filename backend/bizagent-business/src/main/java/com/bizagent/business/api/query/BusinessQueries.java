@@ -23,6 +23,15 @@ public interface BusinessQueries {
     String activeReplenishmentPolicy(IamSession access);
 
     /**
+     * 读取已核验 SKU 在当前授权店铺是否存在待到货补货单。
+     * @param access 当前经营身份，须拥有本店库存读取权限
+     * @param skuId 本轮库存证据中的店内 SKU 主键
+     * @return 存在待到货单时为 true
+     * @throws org.springframework.security.access.AccessDeniedException 当前库存或店铺授权不成立
+     */
+    boolean hasPendingReplenishment(IamSession access, long skuId);
+
+    /**
      * @param id 当前范围 SKU 主键
      * @param sku SKU 编码
      * @param product 商品名称

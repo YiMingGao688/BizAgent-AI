@@ -103,6 +103,16 @@ final class ControlledBusinessModel implements Model {
                 || question.contains("卖多久") || question.contains("撑几天");
         boolean inventoryQuestion = question.contains("库存") || question.contains("可售") || coverage;
         boolean policyQuestion = KNOWLEDGE_INTENT.matcher(question).find();
+        boolean overview = question.contains("分析") || question.contains("经营") || question.contains("概况");
+        boolean trend = question.contains("趋势") || question.contains("每天") || question.contains("逐日");
+        var numeric = DAYS.matcher(question);
+        var priorDays = PRIOR_DAYS.matcher(context);
+        boolean contribution = question.contains("下降") || question.contains("贡献") || question.contains("下滑")
+                || question.contains("商品销量") && (question.contains("对比") || question.contains("比较"));
+        boolean unclearPeriod = question.contains("上月") || question.contains("本月") || question.contains("昨天") || question.contains("今天");
+        int days = numeric.find() ? Integer.parseInt(numeric.group(1)) : question.contains("七天") ? 7
+                : referencesSku && !unclearPeriod && priorDays.find() ? Integer.parseInt(priorDays.group(1))
+                : contribution && !unclearPeriod ? 7 : 0;
         // 可控模型为联调挑选真实工具；供应商、库存、销量和制度值仍由各自来源返回。
         if (question.contains("供应商") || question.contains("交付周期") || question.contains("供货能力")) {
             if (sku == null || !available.contains(SupplierContract.TOOL)) return new Plan("CLARIFY", List.of(), Map.of());
@@ -118,15 +128,24 @@ final class ControlledBusinessModel implements Model {
         // 可控模式用已有的制度和库存条件组合演示场景，资格、数量和引用仍来自工具。
         boolean advisory = ADVICE_INTENT.matcher(question).find() || policyQuestion && inventoryQuestion && sku != null;
         if (advisory || policyQuestion) {
+            var search = new Call("searchKnowledge", Map.of("query", advisory
+                    ? "库存管理 补货制度 规则编号 预警覆盖天数 目标覆盖天数" : question, "topK", 5));
+            // 经营窗口已明确时先交付店铺概览，SKU 的选择只约束补货计算。
+            if (advisory && overview && days >= 1 && days <= 30 && (sku == null || days != 7)) {
+                if (!available.containsAll(Set.of("querySalesStatistics", "querySalesTrend", "querySkuContribution"))) {
+                    return new Plan("CLARIFY", List.of(), Map.of());
+                }
+                return overview(days, available.contains("searchKnowledge") ? List.of(search) : List.of());
+            }
             if (!available.contains("searchKnowledge") || advisory && (sku == null || !available.contains("queryInventory"))) {
                 return new Plan("CLARIFY", List.of(), Map.of());
             }
-            var search = new Call("searchKnowledge", Map.of("query", advisory
-                    ? "库存管理 补货制度 规则编号 预警覆盖天数 目标覆盖天数" : question, "topK", 5));
             if (advisory) {
-                return new Plan("REPLENISHMENT", List.of(new Call("queryInventory", Map.of("sku", sku)),
+                var calls = new ArrayList<>(List.of(new Call("queryInventory", Map.of("sku", sku)),
                         new Call("querySalesStatistics", Map.of("days", 7)),
                         new Call("querySkuContribution", Map.of("days", 7, "sku", sku)), search));
+                if (overview || trend) calls.add(new Call("querySalesTrend", Map.of("days", 7)));
+                return new Plan("REPLENISHMENT", calls);
             }
             if (question.contains("经营") || question.contains("销售")) {
                 return new Plan("BUSINESS_KNOWLEDGE", List.of(new Call("querySalesStatistics", Map.of("days", 7)), search));
@@ -140,14 +159,6 @@ final class ControlledBusinessModel implements Model {
             }
             return new Plan(coverage ? "COVERAGE" : "INVENTORY", List.of("queryInventory"), Map.of("sku", sku));
         }
-        var numeric = DAYS.matcher(question);
-        var priorDays = PRIOR_DAYS.matcher(context);
-        boolean contribution = question.contains("下降") || question.contains("贡献") || question.contains("下滑")
-                || question.contains("商品销量") && (question.contains("对比") || question.contains("比较"));
-        boolean unclearPeriod = question.contains("上月") || question.contains("本月") || question.contains("昨天") || question.contains("今天");
-        int days = numeric.find() ? Integer.parseInt(numeric.group(1)) : question.contains("七天") ? 7
-                : referencesSku && !unclearPeriod && priorDays.find() ? Integer.parseInt(priorDays.group(1))
-                : contribution && !unclearPeriod ? 7 : 0;
         if (days < 1 || days > 30) {
             return new Plan("CLARIFY", List.of(), Map.of());
         }
@@ -159,11 +170,11 @@ final class ControlledBusinessModel implements Model {
             return new Plan("CONTRIBUTION", List.of("querySkuContribution"),
                     sku == null ? arguments : Map.of("days", days, "sku", sku));
         }
-        if (question.contains("趋势") || question.contains("每天") || question.contains("逐日")) {
+        if (trend) {
             return new Plan("TREND", List.of("querySalesTrend"), arguments);
         }
-        if (question.contains("分析") || question.contains("经营") || question.contains("概况")) {
-            return new Plan("OVERVIEW", List.of("querySalesStatistics", "querySalesTrend", "querySkuContribution"), arguments);
+        if (overview) {
+            return overview(days, List.of());
         }
         if (question.contains("销售额") || question.contains("金额")) {
             return new Plan("AMOUNT", List.of("querySalesStatistics"), arguments);
@@ -172,6 +183,15 @@ final class ControlledBusinessModel implements Model {
             return new Plan("UNITS", List.of("querySalesStatistics"), arguments);
         }
         return new Plan("CLARIFY", List.of(), Map.of());
+    }
+
+    /** 使用同一天数查询店铺合计、每日趋势及全店 SKU 下降贡献。 */
+    private Plan overview(int days, List<Call> related) {
+        var arguments = Map.<String, Object>of("days", days);
+        var calls = new ArrayList<>(List.of(new Call("querySalesStatistics", arguments),
+                new Call("querySalesTrend", arguments), new Call("querySkuContribution", arguments)));
+        calls.addAll(related);
+        return new Plan("OVERVIEW", calls);
     }
 
     /** 测试追问只复用核验过的意图和参数，同一组数字必须重新走工具调用。 */
@@ -192,7 +212,7 @@ final class ControlledBusinessModel implements Model {
             case "TREND" -> new Plan(focus, List.of("querySalesTrend"), arguments);
             case "CONTRIBUTION" -> new Plan(focus, List.of("querySkuContribution"),
                     sku.find() ? Map.of("days", days, "sku", sku.group(1)) : arguments);
-            case "OVERVIEW" -> new Plan(focus, List.of("querySalesStatistics", "querySalesTrend", "querySkuContribution"), arguments);
+            case "OVERVIEW" -> overview(days, List.of());
             default -> new Plan("CLARIFY", List.of(), Map.of());
         };
     }
@@ -216,7 +236,7 @@ final class ControlledBusinessModel implements Model {
         if (sources.contains("querySalesTrend")) {
             nodes.add(leaf(table ? "table" : "bar".equals(format) ? "bar" : "line", "dailyAmount"));
         }
-        if (sources.contains("querySkuContribution") && !"REPLENISHMENT".equals(focus)) {
+        if (sources.contains("querySkuContribution")) {
             nodes.add("pie".equals(format) ? leaf("pie", "skuMix")
                     : leaf("bar".equals(format) || "auto".equals(format) && "CONTRIBUTION".equals(focus) ? "bar" : "table",
                             "skuUnits"));

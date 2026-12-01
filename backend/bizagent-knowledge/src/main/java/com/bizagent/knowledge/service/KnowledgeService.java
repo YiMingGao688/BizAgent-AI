@@ -5,8 +5,9 @@ import com.bizagent.common.telemetry.AiTelemetry;
 import com.bizagent.common.telemetry.AiTraceScope;
 import com.bizagent.iam.api.IamRequestAccess;
 import com.bizagent.iam.api.IamSession;
-import com.bizagent.iam.service.IamAccessService;
+import com.bizagent.iam.api.IamAuthority;
 import com.bizagent.knowledge.api.KnowledgeQueries;
+import com.bizagent.knowledge.mapper.KnowledgeIngestMapper.Batch;
 import com.bizagent.knowledge.mapper.KnowledgeIngestMapper.Job;
 import com.bizagent.knowledge.mapper.KnowledgeMapper;
 import com.bizagent.knowledge.mapper.KnowledgeMapper.Document;
@@ -25,8 +26,12 @@ import org.springframework.security.authentication.CredentialsExpiredException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -49,21 +54,23 @@ import java.util.concurrent.TimeUnit;
 @Profile("local & !demo & !prod & !production")
 public class KnowledgeService implements KnowledgeQueries {
     private static final Logger LOG = LoggerFactory.getLogger(KnowledgeService.class);
+    private static final TypeReference<List<List<Float>>> BATCH_VECTORS = new TypeReference<>() {};
     private final KnowledgeMapper mapper;
     private final PdfObjects objects;
     private final EmbeddingVectors embeddings;
     private final MilvusVectors vectors;
     private final KnowledgeRetrieval retrieval;
     private final AiTelemetry telemetry;
-    private final IamAccessService iam;
+    private final IamAuthority iam;
     private final KnowledgeIngestQueue queue;
+    private final JsonMapper json;
     private final TransactionTemplate tx;
     private final ThreadPoolExecutor cleanup = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(8), Thread.ofPlatform().name("bizagent-knowledge-cleanup-", 0).factory());
 
     KnowledgeService(KnowledgeMapper mapper, PdfObjects objects, EmbeddingVectors embeddings,
                      MilvusVectors vectors, KnowledgeRetrieval retrieval, PlatformTransactionManager manager, AiTelemetry telemetry,
-                     IamAccessService iam, KnowledgeIngestQueue queue) {
+                     IamAuthority iam, KnowledgeIngestQueue queue, JsonMapper json) {
         this.mapper = mapper;
         this.objects = objects;
         this.embeddings = embeddings;
@@ -72,6 +79,7 @@ public class KnowledgeService implements KnowledgeQueries {
         this.telemetry = telemetry;
         this.iam = iam;
         this.queue = queue;
+        this.json = json;
         this.tx = new TransactionTemplate(manager);
         tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
@@ -230,26 +238,51 @@ public class KnowledgeService implements KnowledgeQueries {
     }
 
     /**
-     * 以原件和稳定版本键重新解析最近失败版本。
+     * 以原件和稳定版本键恢复最近失败版本，复用已返回的批次。
+     * 存在未知付费结果时，需要管理员凭外部核对依据显式受理，核对审计与任务同事务提交。
      * @param scope 当前管理员授权范围
      * @param id 目标文档
      * @param versionId 管理员选择的失败版本
+     * @param providerReference 已核实原调用结束的账单或服务商工单号，普通重试传空
      * @return 重新受理后的文档状态
      * @throws AccessDeniedException 管理权限已经失效
      * @throws ResponseStatusException 文档不存在，或版本不符合重新解析条件
+     * @throws InvalidRequestException 核对编号格式不合法
      */
-    public DocumentView retry(Scope scope, long id, long versionId) {
+    public DocumentView retry(Scope scope, long id, long versionId, String providerReference) {
+        String reference = validateReviewReference(providerReference);
         var accepted = tx.execute(status -> {
             var doc = lockDocument(scope, id);
             var latest = mapper.versions(doc.id()).getFirst();
             if (latest.id() != versionId || !"FAILED".equals(latest.status())) {
                 throw conflict("只可重新解析最近失败的版本。");
             }
-            ensureRetryAllowed(latest.id());
-            return authorizeQueue(scope, latest.id());
+            if (reference == null) {
+                ensureRetryAllowed(latest.id());
+            } else {
+                if (!latest.paidHold() || !Objects.equals(latest.vectorSpace(), embeddings.space())) {
+                    throw conflict("该版本无需核对，或当前配置未使用原向量空间。");
+                }
+                var actor = scope.current(true);
+                iam.lockActionGrant(actor.userId(), scope.tenant(), actor.shop().id(), MANAGE);
+            }
+            return authorizeQueue(scope, latest.id(), reference);
         });
         recordAcceptance(Objects.requireNonNull(accepted));
+        if (reference != null) telemetry.stage(KnowledgeIngestQueue.trace(accepted),
+                "INGEST_PAID_REVIEW", null, accepted.acceptedAt(), "CONFIRMED", null);
         return document(scope, id);
+    }
+
+    /** 审计只保存受限的供应商引用编号，不接受凭据、正文或 URL。 */
+    private String validateReviewReference(String reference) {
+        if (reference == null) return null;
+        String trimmed = reference.strip();
+        if (!trimmed.matches("[a-zA-Z0-9][a-zA-Z0-9_.:-]{2,79}")
+                || trimmed.regionMatches(true, 0, "sk-", 0, 3)) {
+            throw new InvalidRequestException("请输入有效的账单或服务商工单编号。");
+        }
+        return trimmed;
     }
 
     /**
@@ -423,6 +456,20 @@ public class KnowledgeService implements KnowledgeQueries {
         }
     }
 
+    /** {@inheritDoc} */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockReferences(IamSession current, Collection<String> chunkIds) {
+        if (chunkIds.isEmpty()) return;
+        var shop = current.requireShop(READ, null, null);
+        boolean manages = manager(current);
+        for (String id : chunkIds.stream().distinct().sorted().toList()) {
+            if (mapper.lockVisibleChunk(shop.tenantId(), manages, id) == null) {
+                throw new AccessDeniedException("Knowledge reference no longer visible");
+            }
+        }
+    }
+
     /**
      * 新草案依赖当前制度版本及其存储可用性，检查时复用已校验的切片标识。
      * 审批和执行只复核 MySQL 领域政策，不调用这一提交前检查。
@@ -495,16 +542,16 @@ public class KnowledgeService implements KnowledgeQueries {
         var accepted = tx.execute(status -> {
             var doc = lockDocument(scope, version.documentId());
             if (mapper.versions(doc.id()).getFirst().id() != version.id()) throw conflict("该候选版本已经替换。");
-            return authorizeQueue(scope, version.id());
+            return authorizeQueue(scope, version.id(), null);
         });
         recordAcceptance(Objects.requireNonNull(accepted));
     }
 
     /** 保存后台执行所需的账号和范围。再次复核 HTTP Session，防止把新权限归给旧会话。 */
-    private Job authorizeQueue(Scope scope, long id) {
+    private Job authorizeQueue(Scope scope, long id, String providerReference) {
         var actor = scope.current(true);
         int authVersion = iam.actionVersion(actor.userId(), scope.tenant(), actor.shop().id(), MANAGE);
-        return queue.enqueue(id, scope.current(true), authVersion);
+        return queue.enqueue(id, scope.current(true), authVersion, providerReference);
     }
 
     /** 仅在接受事务提交后登记追踪。消费者也可凭持久任务重建同一追踪。 */
@@ -555,27 +602,11 @@ public class KnowledgeService implements KnowledgeQueries {
                 permittedCheckpoint(scope, job, "INDEXING");
                 mapper.markVectorSpace(id, space);
             });
-            boolean priorPaidResult = false;
             for (int from = 0; from < parsed.slices().size(); from += EmbeddingVectors.BATCH) {
                 permittedCheckpoint(scope, job, "EMBEDDING");
                 int to = Math.min(parsed.slices().size(), from + EmbeddingVectors.BATCH);
                 var texts = parsed.slices().subList(from, to).stream().map(PdfText.Slice::text).toList();
-                Instant vectorStart = Instant.now();
-                List<List<Float>> payload;
-                try {
-                    payload = embeddings.encode(texts, false, ignored -> {}, () -> {
-                        scope.current(true);
-                        queue.checkpoint(job, "EMBEDDING", true);
-                    });
-                    telemetry.stage(trace, "INGEST_EMBEDDING", space, vectorStart, "OK", null);
-                } catch (KnowledgeUnavailable failed) {
-                    if (!priorPaidResult && "EMBEDDING_RATE_LIMITED".equals(failed.getMessage())) {
-                        queue.checkpoint(job, "EMBEDDING", false);
-                    }
-                    telemetry.stage(trace, "INGEST_EMBEDDING", space, vectorStart, "FAILED", failed.getMessage());
-                    throw failed;
-                }
-                priorPaidResult = EmbeddingVectors.QWEN.equals(space);
+                var payload = embedBatch(scope, job, space, from, texts);
                 permittedCheckpoint(scope, job, "INDEXING");
                 var batch = new ArrayList<MilvusVectors.Row>();
                 for (int index = from; index < to; index++) {
@@ -603,6 +634,34 @@ public class KnowledgeService implements KnowledgeQueries {
         } catch (RuntimeException failure) {
             LOG.warn("知识入库异常 versionId={} type={}", id, failure.getClass().getSimpleName());
             return queue.failure(job, "INGEST_FAILED");
+        }
+    }
+
+    /** 已核验的供应商结果先与付费状态一起提交，再允许写外部索引。 */
+    private List<List<Float>> embedBatch(Scope scope, Job job, String space, int offset, List<String> texts) {
+        String checksum = hash(json.writeValueAsBytes(texts));
+        var saved = queue.batch(job, offset);
+        if (saved != null) {
+            if (!space.equals(saved.vectorSpace()) || !checksum.equals(saved.inputSha256())) {
+                throw new KnowledgeUnavailable("EMBEDDING_CHECKPOINT_MISMATCH");
+            }
+            return json.readValue(saved.vectorPayload(), BATCH_VECTORS);
+        }
+        var trace = KnowledgeIngestQueue.trace(job);
+        Instant started = Instant.now();
+        try {
+            var vectors = embeddings.encode(texts, false, ignored -> {}, () -> {
+                scope.current(true);
+                queue.checkpoint(job, "EMBEDDING", true);
+            });
+            queue.saveBatch(job, offset, new Batch(space, checksum, json.writeValueAsString(vectors)));
+            telemetry.stage(trace, "INGEST_EMBEDDING", space, started, "OK", null);
+            return vectors;
+        } catch (KnowledgeUnavailable failed) {
+            // 明确的限流拒绝没有取得向量，此时该批可以按既有退避策略重试。
+            if ("EMBEDDING_RATE_LIMITED".equals(failed.getMessage())) queue.checkpoint(job, "EMBEDDING", false);
+            telemetry.stage(trace, "INGEST_EMBEDDING", space, started, "FAILED", failed.getMessage());
+            throw failed;
         }
     }
 
@@ -665,6 +724,7 @@ public class KnowledgeService implements KnowledgeQueries {
                 vectors.clear(MilvusVectors.KEYWORDS, version.id());
                 objects.delete(version.objectKey());
                 mapper.clearChunks(version.id());
+                queue.discardBatches(version.id());
             }
             mapper.clearCleanup(tenant, document);
         } catch (KnowledgeUnavailable unavailable) {
@@ -706,7 +766,8 @@ public class KnowledgeService implements KnowledgeQueries {
                         version.attempts(), version.pageCount(), version.chunkCount(), version.errorCode(),
                         version.vectorSpace(), version.createdAt(), manager ? version.traceId() : null,
                         manager ? version.retryAt() : null, manager ? version.deliveryError() : null,
-                        manager && "FAILED".equals(version.status()) && !version.paidHold())).toList();
+                        manager && "FAILED".equals(version.status()) && !version.paidHold(),
+                        manager && "FAILED".equals(version.status()) && version.paidHold())).toList();
         return new DocumentView(doc.id(), doc.libraryId(), doc.name(), doc.activeVersionId(), doc.policyCode() != null,
                 doc.cleanupPending(), visible);
     }
@@ -790,7 +851,8 @@ public class KnowledgeService implements KnowledgeQueries {
                               /* 本轮受理追踪号 */ String traceId,
                               /* 业务重试开始时间 */ Instant retryAt,
                               /* Broker 转发失败固定原因 */ String deliveryError,
-                              /* 可安全发起一次人工重试 */ boolean retryAllowed) {}
+                              /* 可安全发起普通人工重试 */ boolean retryAllowed,
+                              /* 当前管理员可登记已核对的付费依据 */ boolean paidReviewRequired) {}
 
     /** @param name 可信文件显示名称
      *  @param bytes 当前核验通过的 PDF 原件

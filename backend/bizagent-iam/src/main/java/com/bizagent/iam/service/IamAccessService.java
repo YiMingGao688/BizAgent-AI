@@ -1,6 +1,7 @@
 package com.bizagent.iam.service;
 
 import com.bizagent.common.error.InvalidRequestException;
+import com.bizagent.iam.api.IamAuthority;
 import com.bizagent.iam.api.IamSession;
 import com.bizagent.iam.api.IamSession.Role;
 import com.bizagent.iam.api.IamSession.Selection;
@@ -16,13 +17,14 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.LinkedHashSet;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 
 /** 用 MySQL 当前账号和授权数据建立请求级身份快照。 */
 @Service
 @Profile("local & !demo & !prod & !production")
-public class IamAccessService {
+public class IamAccessService implements IamAuthority {
 
     private final IamUserMapper users;
     private final IamScopeMapper scopes;
@@ -43,6 +45,7 @@ public class IamAccessService {
      * @throws CredentialsExpiredException 账号已禁用、删除、版本已失效或失去全部有效租户
      */
     @Transactional(readOnly = true)
+    @Override
     public IamSession current(long userId, int authVersion, Selection current) {
         return resolve(userId, authVersion, current);
     }
@@ -84,16 +87,33 @@ public class IamAccessService {
      * @throws AccessDeniedException 账号、店铺授权或动作权限已收回
      */
     @Transactional(propagation = Propagation.MANDATORY, noRollbackFor = AccessDeniedException.class)
+    @Override
     public IamSession lockActionGrant(long userId, long tenantId, long shopId, String permission) {
-        if (scopes.lockGrant(userId, tenantId, shopId, permission) == null
-                || scopes.lockGrant(userId, tenantId, shopId, IamSession.SHOP_READ) == null) {
-            throw new AccessDeniedException("Access denied");
-        }
+        lockPermission(userId, tenantId, shopId, IamSession.SHOP_READ);
+        lockPermission(userId, tenantId, shopId, permission);
         var user = users.findForSession(userId);
         if (user == null) throw new AccessDeniedException("Access denied");
         var view = resolve(userId, user.getAuthVersion(), new Selection(tenantId, shopId));
         view.requireShop(permission, tenantId, shopId);
         return view;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY, noRollbackFor = AccessDeniedException.class)
+    public void lockShopPermissions(IamSession identity, Collection<String> permissions) {
+        var shop = identity.requireShop(IamSession.SHOP_READ, null, null);
+        lockPermission(identity.userId(), shop.tenantId(), shop.id(), IamSession.SHOP_READ);
+        for (String permission : permissions) {
+            lockPermission(identity.userId(), shop.tenantId(), shop.id(), permission);
+        }
+    }
+
+    /** 必须锁到一条实际生效的权威授权，缺少授权时在交付或执行前拒绝。 */
+    private void lockPermission(long userId, long tenantId, long shopId, String permission) {
+        if (scopes.lockGrant(userId, tenantId, shopId, permission) == null) {
+            throw new AccessDeniedException("Access denied");
+        }
     }
 
     /**
@@ -107,6 +127,7 @@ public class IamAccessService {
      * @throws CredentialsExpiredException 账号不再有效
      */
     @Transactional(readOnly = true)
+    @Override
     public int actionVersion(long userId, long tenantId, long shopId, String permission) {
         var user = users.findForSession(userId);
         if (user == null) throw new AccessDeniedException("Access denied");

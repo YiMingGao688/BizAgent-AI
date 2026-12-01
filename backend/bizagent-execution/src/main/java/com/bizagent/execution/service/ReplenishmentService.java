@@ -11,8 +11,8 @@ import com.bizagent.execution.api.ReplenishmentViews.State;
 import com.bizagent.execution.mapper.ReplenishmentDraftMapper;
 import com.bizagent.execution.mapper.ReplenishmentDraftMapper.Row;
 import com.bizagent.iam.api.IamRequestAccess;
+import com.bizagent.iam.api.IamAuthority;
 import com.bizagent.iam.api.IamSession;
-import com.bizagent.iam.service.IamAccessService;
 import com.bizagent.knowledge.api.KnowledgeQueries;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -48,14 +48,14 @@ public class ReplenishmentService {
     private final ReplenishmentDraftMapper drafts;
     private final ReplenishmentOperations business;
     private final KnowledgeQueries knowledge;
-    private final IamAccessService iam;
+    private final IamAuthority iam;
     private final JsonMapper json;
     private final AiTelemetry telemetry;
     private final TransactionTemplate transactions;
     private final Set<String> active = ConcurrentHashMap.newKeySet();
 
     ReplenishmentService(ReplenishmentDraftMapper drafts, ReplenishmentOperations business, KnowledgeQueries knowledge,
-                         IamAccessService iam, JsonMapper json, PlatformTransactionManager manager, AiTelemetry telemetry) {
+                         IamAuthority iam, JsonMapper json, PlatformTransactionManager manager, AiTelemetry telemetry) {
         this.drafts = drafts;
         this.business = business;
         this.knowledge = knowledge;

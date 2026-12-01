@@ -2,7 +2,6 @@ package com.bizagent.agent.service;
 
 import com.bizagent.agent.dto.AgentAnswer;
 import com.bizagent.agent.mcp.SupplierContract;
-import com.bizagent.business.api.query.BusinessQueries;
 import com.bizagent.agent.dto.ConversationViews.Conversation;
 import com.bizagent.agent.dto.ConversationViews.Task;
 import com.bizagent.agent.dto.ConversationViews.TaskStatus;
@@ -13,6 +12,7 @@ import com.bizagent.agent.mapper.ConversationMapper.Owner;
 import com.bizagent.agent.mapper.ConversationMapper.TaskRow;
 import com.bizagent.business.api.query.BusinessQueries;
 import com.bizagent.common.error.InvalidRequestException;
+import com.bizagent.iam.api.IamAuthority;
 import com.bizagent.iam.api.IamRequestAccess;
 import com.bizagent.iam.api.IamSession;
 import com.bizagent.knowledge.api.KnowledgeQueries;
@@ -20,8 +20,11 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
@@ -29,7 +32,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.util.HashSet;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /** 在 MySQL 维护会话所有权、消息、任务状态和有限的可重放工具记录。 */
@@ -40,11 +45,17 @@ public class AgentConversationStore {
     private final ConversationMapper mapper;
     private final JsonMapper json;
     private final KnowledgeQueries knowledge;
+    private final IamAuthority iam;
+    private final TransactionTemplate deliveries;
 
-    AgentConversationStore(ConversationMapper mapper, JsonMapper json, KnowledgeQueries knowledge) {
+    AgentConversationStore(ConversationMapper mapper, JsonMapper json, KnowledgeQueries knowledge,
+                           IamAuthority iam, PlatformTransactionManager transactions) {
         this.mapper = mapper;
         this.json = json;
         this.knowledge = knowledge;
+        this.iam = iam;
+        deliveries = new TransactionTemplate(transactions);
+        deliveries.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 
     /**
@@ -130,17 +141,19 @@ public class AgentConversationStore {
      * @param scope 服务端绑定的用户及店铺
      * @param id 目标会话
      * @param offset 从最新一轮向前翻页的起点
-     * @return 已授权的问答对、任务状态和工具进度，最新在前
+     * @return 当前可见问答和基于源记录的下一页位置，最新在前
      * @throws ResponseStatusException 会话不可见
      * @throws AccessDeniedException 查询过程中权限发生变化
      */
-    public List<Task> history(Scope scope, String id, int offset) {
+    public HistoryPage history(Scope scope, String id, int offset) {
         find(scope, id);
         boolean inventory = scope.hasInventory();
         var rows = mapper.history(scope.owner(), id, inventory, checkedOffset(offset));
         var current = scope.check(inventory);
-        return rows.stream().map(row -> snapshot(row).task())
+        int scanned = Math.min(rows.size(), ConversationMapper.HISTORY_PAGE_SIZE);
+        var items = rows.stream().limit(scanned).map(row -> snapshot(row).task())
                 .filter(task -> visibleKnowledge(current, task.result(), task.steps())).toList();
+        return new HistoryPage(items, rows.size() > scanned ? offset + scanned : null);
     }
 
     /** 受理时在一个事务中创建任务和用户消息。客户端重发相同问题时返回原任务。 */
@@ -173,10 +186,29 @@ public class AgentConversationStore {
         return item;
     }
 
-    /** 任务历史和已连接的 SSE 每次交付均复核所用知识引用。 */
+    /** 普通读回和连接预检使用当前身份及引用范围。 */
     void requireDelivery(Scope scope, Snapshot item) {
         var current = scope.check(item.inventoryScope());
         checkKnowledge(current, item.task().result(), item.task().steps());
+    }
+
+    /** 在同一会话及授权行锁内复核后写入一个事件，撤权与发送按该出口顺序生效。 */
+    void deliver(Scope scope, Snapshot item, Runnable write) {
+        var sources = deliverySources(item.task().result(), item.task().steps());
+        var required = new LinkedHashSet<String>();
+        required.add(IamSession.DASHBOARD_READ);
+        if (item.inventoryScope()) required.add(BusinessQueries.INVENTORY_READ);
+        required.addAll(sources.permissions());
+        scope.recheck().withBoundSession(() -> deliveries.executeWithoutResult(transaction -> {
+            iam.lockShopPermissions(scope.initial(), required);
+            var current = scope.check(item.inventoryScope());
+            sources.permissions().forEach(current::requirePermission);
+            if (!sources.citations().isEmpty() && current.permissions().contains(KnowledgeQueries.MANAGE)) {
+                iam.lockShopPermissions(current, Set.of(KnowledgeQueries.MANAGE));
+            }
+            knowledge.lockReferences(current, sources.citations());
+            write.run();
+        }));
     }
 
     /** 订阅轮询仅查归属行，真正发出事件前还需核验当前 IAM。 */
@@ -265,15 +297,23 @@ public class AgentConversationStore {
 
     /** 从服务器保存的固定结构读取引用，当前版本和角色都必须仍然有效。 */
     private void checkKnowledge(IamSession current, JsonNode result, List<ToolStep> steps) {
-        if (steps.stream().anyMatch(step -> "searchKnowledge".equals(step.tool()))) current.requirePermission(KnowledgeQueries.READ);
-        if (steps.stream().anyMatch(step -> SupplierContract.TOOL.equals(step.tool()))) current.requirePermission(BusinessQueries.INVENTORY_READ);
-        if (result == null) return;
+        var sources = deliverySources(result, steps);
+        sources.permissions().forEach(current::requirePermission);
+        if (result != null) knowledge.requireReferences(current, sources.citations());
+    }
+
+    /** 提取进度及答案依赖的权限和稳定来源 ID，便于读回检查及发送锁定共用规则。 */
+    private DeliverySources deliverySources(JsonNode result, List<ToolStep> steps) {
+        var permissions = new LinkedHashSet<String>();
+        if (steps.stream().anyMatch(step -> SupplierContract.TOOL.equals(step.tool()))) permissions.add(BusinessQueries.INVENTORY_READ);
+        if (steps.stream().anyMatch(step -> "searchKnowledge".equals(step.tool()))) permissions.add(KnowledgeQueries.READ);
         var references = new ArrayList<String>();
+        if (result == null) return new DeliverySources(permissions, references);
         for (var fact : result.path("evidence")) {
             String tool = fact.path("tool").asText();
-            if (SupplierContract.TOOL.equals(tool)) current.requirePermission(BusinessQueries.INVENTORY_READ);
+            if (SupplierContract.TOOL.equals(tool)) permissions.add(BusinessQueries.INVENTORY_READ);
             if (!"searchKnowledge".equals(tool)) continue;
-            current.requirePermission(KnowledgeQueries.READ);
+            permissions.add(KnowledgeQueries.READ);
             for (var ref : fact.path("data").path("knowledge").path("references")) {
                 var id = ref.path("chunkId");
                 if (!id.isString() || !id.asText().matches("[0-9]+-[0-9]+")) {
@@ -282,7 +322,7 @@ public class AgentConversationStore {
                 references.add(id.asText());
             }
         }
-        knowledge.requireReferences(current, references);
+        return new DeliverySources(permissions, references);
     }
 
     /** 失败、超时和人工取消只允许先到的一个终态写入。 */
@@ -367,4 +407,14 @@ public class AgentConversationStore {
 
     record Submission(Task task, boolean created) {}
     record Snapshot(Task task, boolean started, boolean inventoryScope) {}
+
+    /** @param items 当前页仍获授权的问答
+     *  @param nextOffset 向前扫描的下一位置，源记录已读完时为空
+     */
+    public record HistoryPage(List<Task> items, Integer nextOffset) {}
+
+    /** @param permissions 结果中业务事实和引用的额外读取权限
+     *  @param citations 交付内容依赖的知识切片
+     */
+    private record DeliverySources(Set<String> permissions, List<String> citations) {}
 }

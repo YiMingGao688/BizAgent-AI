@@ -13,4 +13,13 @@ public interface IamRequestAccess {
      * @throws org.springframework.security.access.AccessDeniedException 原会话或所选范围已失效
      */
     IamSession current();
+
+    /**
+     * 单事件交付期间保持原 HTTP Session 的选择版本。后台身份没有可变的 HTTP 会话。
+     * @param delivery 先复核当前授权，再写入一个事件出口的短操作
+     * @throws org.springframework.security.access.AccessDeniedException 原绑定会话已失效
+     */
+    default void withBoundSession(Runnable delivery) {
+        delivery.run();
+    }
 }

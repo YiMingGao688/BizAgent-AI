@@ -15,6 +15,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 import org.springframework.security.web.header.HeaderWriterFilter;
+import org.springframework.web.util.HttpSessionMutexListener;
 
 /** 将认证交给 Spring Security，授权和会话复核使用 IAM 模块的 MySQL 数据。 */
 @Configuration(proxyBeanMethods = false)
@@ -25,6 +26,12 @@ class LocalSecurityConfiguration {
     @Bean
     PasswordEncoder iamPasswordEncoder() {
         return new BCryptPasswordEncoder();
+    }
+
+    /** 给同一次服务端会话的选店、登录、注销和流交付共用稳定的互斥对象。 */
+    @Bean
+    HttpSessionMutexListener iamSessionMutex() {
+        return new HttpSessionMutexListener();
     }
 
     @Bean

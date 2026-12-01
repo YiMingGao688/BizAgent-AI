@@ -16,6 +16,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -102,9 +103,9 @@ public class AgentTaskStream {
                     var events = events(snapshot);
                     while (!detached.get() && cursor < events.size()) {
                         var event = events.get(cursor);
-                        store.requireDelivery(scope, snapshot);
-                        emitter.send(SseEmitter.event().id(Integer.toString(cursor + 1))
-                                .name(event.name()).data(event.payload(), MediaType.APPLICATION_JSON));
+                        var message = SseEmitter.event().id(Integer.toString(cursor + 1))
+                                .name(event.name()).data(event.payload(), MediaType.APPLICATION_JSON);
+                        store.deliver(scope, snapshot, () -> writeEvent(emitter, message));
                         cursor++;
                         lastCheck = lastWrite = System.nanoTime();
                     }
@@ -131,7 +132,7 @@ public class AgentTaskStream {
             state = "DENIED";
             // 已传输内容无法撤回。排队数据丢弃，只发送无业务字段的关闭通知。
             signalAccessChange(emitter, detached);
-        } catch (IOException disconnected) {
+        } catch (IOException | UncheckedIOException disconnected) {
             // 容器负责关闭写入失败的连接。后台任务继续运行。
         } catch (InterruptedException stopped) {
             state = "CANCELLED";
@@ -143,6 +144,15 @@ public class AgentTaskStream {
         } finally {
             telemetry.stage(trace, "SSE_DELIVERY", "SUBSCRIBE", started, state, null);
             subscribers.release();
+        }
+    }
+
+    /** 将单事件出口的连接错误交还订阅循环处理，授权事务随之释放行锁。 */
+    private void writeEvent(SseEmitter emitter, SseEmitter.SseEventBuilder message) {
+        try {
+            emitter.send(message);
+        } catch (IOException disconnected) {
+            throw new UncheckedIOException(disconnected);
         }
     }
 

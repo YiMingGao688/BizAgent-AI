@@ -69,6 +69,19 @@ public class BusinessReportService implements BusinessQueries {
     }
 
     /**
+     * 按当前已授权店铺和库存证据中的 SKU 查询待到货状态。审批执行仍在写事务中复核。
+     * @param access 服务端复核的经营身份
+     * @param skuId 当前库存事实对应的 SKU 主键
+     * @return 本店该 SKU 已存在待到货单
+     * @throws AccessDeniedException 当前库存读取或店铺授权已失效
+     */
+    @Override
+    public boolean hasPendingReplenishment(IamSession access, long skuId) {
+        Shop shop = access.requireShop(INVENTORY_READ, null, null);
+        return replenishment.pending(shop.tenantId(), shop.id(), skuId);
+    }
+
+    /**
      * 按当前店铺精确查找 SKU 及库存，使用固定基准日之前七天的支付事实判断预警。
      *
      * @param access 服务端复核的请求身份

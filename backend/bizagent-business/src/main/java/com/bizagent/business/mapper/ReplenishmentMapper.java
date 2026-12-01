@@ -31,8 +31,10 @@ public interface ReplenishmentMapper {
             """)
     Long lockSku(@Param("tenant") long tenant, @Param("shop") long shop, @Param("sku") String sku);
 
+    /** 建议查询与锁内审批复核读取同一份待到货事实。 */
     @Select("""
-            SELECT EXISTS(SELECT 1 FROM biz_replenishment_order WHERE tenant_id=#{tenant} AND shop_id=#{shop} AND sku_id=#{sku})
+            SELECT EXISTS(SELECT 1 FROM biz_replenishment_order
+                WHERE tenant_id=#{tenant} AND shop_id=#{shop} AND sku_id=#{sku} AND status='PENDING_RECEIPT')
             """)
     boolean pending(@Param("tenant") long tenant, @Param("shop") long shop, @Param("sku") long sku);
 

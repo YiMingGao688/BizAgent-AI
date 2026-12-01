@@ -5,7 +5,7 @@ import com.bizagent.agent.harness.BusinessAssistant;
 import com.bizagent.business.api.command.ReplenishmentOperations;
 import com.bizagent.business.api.query.BusinessQueries;
 import com.bizagent.common.telemetry.AiTelemetry;
-import com.bizagent.iam.service.IamAccessService;
+import com.bizagent.iam.api.IamAuthority;
 import com.bizagent.knowledge.api.KnowledgeQueries;
 import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.Test;
@@ -45,8 +45,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -94,7 +96,7 @@ class LocalIamIntegrationTest {
     private JsonMapper json;
 
     @Autowired
-    private IamAccessService access;
+    private IamAuthority access;
 
     @Autowired
     private BusinessQueries queries;
@@ -125,9 +127,10 @@ class LocalIamIntegrationTest {
                         "agent_conversation", "agent_task", "agent_message", "kb_library", "kb_document",
                         "kb_version", "kb_chunk", "kb_ingest_task", "biz_replenishment_policy", "exec_replenishment_draft",
                         "exec_replenishment_submission", "exec_replenishment_audit", "biz_replenishment_order",
-                        "ai_route_policy", "ai_budget_guard", "ai_trace", "ai_trace_stage", "ai_model_usage", "kb_ingest_outbox", "sys_tenant_member"),
+                        "ai_route_policy", "ai_budget_guard", "ai_trace", "ai_trace_stage", "ai_model_usage", "kb_ingest_outbox",
+                        "sys_tenant_member", "kb_embedding_batch", "kb_paid_retry_review"),
                 Set.copyOf(tables));
-        assertEquals(14, jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history WHERE success = TRUE", Integer.class));
+        assertEquals(15, jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history WHERE success = TRUE", Integer.class));
         assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM sys_tenant", Integer.class));
         assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM biz_shop", Integer.class));
         assertEquals(7, jdbc.queryForObject("SELECT COUNT(*) FROM sys_user WHERE password_hash LIKE '$2%'", Integer.class));
@@ -888,6 +891,84 @@ class LocalIamIntegrationTest {
     }
 
     @Test
+    void streamAuthorizationRemainsLockedUntilTheEventEntersTheResponse() throws Exception {
+        var afterChecks = new CountDownLatch(1);
+        var writeEvent = new CountDownLatch(1);
+        var revokeStarted = new CountDownLatch(1);
+        var first = new AtomicBoolean(true);
+        Long permission = jdbc.queryForObject("SELECT id FROM sys_permission WHERE code='inventory:read'", Long.class);
+        doAnswer(call -> {
+            call.callRealMethod();
+            if (first.getAndSet(false)) {
+                afterChecks.countDown();
+                if (!writeEvent.await(8, TimeUnit.SECONDS)) throw new IllegalStateException("Event not released");
+            }
+            return null;
+        }).when(AopTestUtils.<KnowledgeQueries>getUltimateTargetObject(knowledge)).lockReferences(any(), anyCollection());
+        try (var owner = loggedIn("atlas.ops")) {
+            var client = owner.client();
+            String conversation = createConversation(client);
+            String id = submit(client, conversation, "SKU-A 的可售库存");
+            try (var connected = openEvents(client, taskPath(id) + "/events" + atlasRange())) {
+                assertTrue(afterChecks.await(5, TimeUnit.SECONDS));
+                var revoked = CompletableFuture.supplyAsync(() -> {
+                    revokeStarted.countDown();
+                    return jdbc.update("DELETE FROM sys_role_permission WHERE role_id=11 AND permission_id=?", permission);
+                });
+                try {
+                    assertTrue(revokeStarted.await(3, TimeUnit.SECONDS));
+                    assertThrows(TimeoutException.class, () -> revoked.get(400, TimeUnit.MILLISECONDS));
+                } finally {
+                    writeEvent.countDown();
+                    assertEquals(1, revoked.get(8, TimeUnit.SECONDS));
+                    try {
+                        assertEquals("accepted", readEventName(connected));
+                        assertEquals(403, get(client, taskPath(id) + "/events" + atlasRange()).statusCode());
+                    } finally {
+                        jdbc.update("INSERT INTO sys_role_permission(role_id,permission_id) VALUES(11,?)", permission);
+                    }
+                }
+            } finally {
+                writeEvent.countDown();
+            }
+        }
+    }
+
+    @Test
+    void historyCursorAdvancesThroughAPageOfRevokedKnowledgeTurns() throws Exception {
+        try (var owner = loggedIn("atlas.ops")) {
+            var client = owner.client();
+            String conversationPath = createConversation(client);
+            String conversationId = conversationPath.substring(conversationPath.lastIndexOf('/') + 1);
+            Instant base = Instant.now().minusSeconds(60);
+            try {
+                for (int index = 0; index <= 40; index++) {
+                    String id = UUID.randomUUID().toString();
+                    jdbc.update("""
+                            INSERT INTO agent_task(id,conversation_id,client_request_id,status,model_mode,inventory_scope,tool_steps,created_at)
+                            VALUES(?,?,?,'SUCCEEDED','CONTROLLED',FALSE,JSON_ARRAY(),?)
+                            """, id, conversationId, UUID.randomUUID().toString(), java.sql.Timestamp.from(base.plusSeconds(index)));
+                    jdbc.update("INSERT INTO agent_message(task_id,role,body) VALUES(?,'USER',?)", id, "history-" + index);
+                    if (index > 0) {
+                        jdbc.update("INSERT INTO agent_message(task_id,role,body) VALUES(?,'ASSISTANT',?)", id, """
+                                {"evidence":[{"tool":"searchKnowledge","data":{"knowledge":{"references":[{"chunkId":"899999999-1"}]}}}]}
+                                """);
+                    }
+                }
+                String endpoint = conversationPath + "/messages" + atlasRange();
+                var first = get(client, endpoint);
+                assertEquals(0, read(first, 200).size(), first.body());
+                String cursor = first.headers().firstValue("X-BizAgent-Next-Offset").orElseThrow();
+                var next = get(client, endpoint + "&offset=" + cursor);
+                assertEquals("history-0", read(next, 200).get(0).path("question").asText());
+                assertTrue(next.headers().firstValue("X-BizAgent-Next-Offset").isEmpty());
+            } finally {
+                assertEquals(204, mutation(client, conversationPath + atlasRange(), "DELETE", null).statusCode());
+            }
+        }
+    }
+
+    @Test
     void assistantReportsDeadlineAndModelFailureWhileWarehouseDashboardRemainsAvailable() throws Exception {
         String timeoutQuestion = "SKU-A 还剩多少库存？";
         doAnswer(call -> assistant.runTask(call.getArgument(0), call.getArgument(1), call.getArgument(2),
@@ -1013,11 +1094,39 @@ class LocalIamIntegrationTest {
                 assertEquals(successful.path("receipt"), read(executionPost(chief, successPath + "/decision", decision(version, true)), 200).path("receipt"));
                 assertEquals(20, evidence(read(ask(owner, 1, 11, "SKU-A 还有多少库存？"), 200), "queryInventory")
                         .path("inventory").path("available").asInt());
+                var inTransit = read(ask(owner, 1, 11, "按补货制度给出 SKU-A 的补货建议"), 200).path("advice");
+                assertEquals("PENDING_REPLENISHMENT", inTransit.path("status").asText());
+                assertTrue(inTransit.path("quantity").isNull());
             } finally {
                 cleanupDraft(id);
                 cleanupDraft(competingId);
                 mutation(owner, conversation + atlasRange(), "DELETE", null);
             }
+        }
+    }
+
+    @Test
+    void mainQuestionReportsShopFactsThenUsesDatabaseEligibilityForTheChosenSku() throws Exception {
+        policyFixture();
+        long sku = jdbc.queryForObject("SELECT id FROM biz_sku WHERE tenant_id=1 AND shop_id=11 AND code='SKU-B'", Long.class);
+        int original = jdbc.queryForObject("SELECT available_qty FROM biz_inventory WHERE sku_id=?", Integer.class, sku);
+        jdbc.update("UPDATE biz_inventory SET available_qty=0 WHERE sku_id=?", sku);
+        try (var owner = loggedIn("atlas.ops")) {
+            var client = owner.client();
+            String question = "帮我分析最近七天的店铺经营情况，找出销量下降的原因，并给出补货建议。";
+            var report = read(ask(client, 1, 11, question), 200);
+            assertEquals("OVERVIEW", report.path("focus").asText());
+            assertEquals(840, evidence(report, "querySalesStatistics").path("statistics").path("current").path("units").asInt());
+            assertEquals(7, evidence(report, "querySalesTrend").path("trend").size());
+            assertEquals("SKU-A", evidence(report, "querySkuContribution").path("contribution").path("rows").get(0).path("sku").asText());
+            assertTrue(report.path("advice").isNull());
+            var followup = read(ask(client, 1, 11, question + " 使用 SKU-B。"), 200);
+            assertEquals("REPLENISHMENT", followup.path("focus").asText());
+            assertEquals(7, evidence(followup, "querySalesTrend").path("trend").size());
+            assertEquals("SUGGESTED", followup.path("advice").path("status").asText());
+            assertEquals(400, followup.path("advice").path("quantity").asInt());
+        } finally {
+            jdbc.update("UPDATE biz_inventory SET available_qty=? WHERE sku_id=?", original, sku);
         }
     }
 
@@ -1163,6 +1272,7 @@ class LocalIamIntegrationTest {
         doReturn(new KnowledgeQueries.Search(KnowledgeQueries.Status.MATCHED, "TEST_128", List.of(hit)))
                 .when(knowledge).searchWithContext(any(), any(), anyString(), anyInt(), isNull(), any());
         doNothing().when(knowledge).requireReferences(any(), anyCollection());
+        doNothing().when(AopTestUtils.<KnowledgeQueries>getUltimateTargetObject(knowledge)).lockReferences(any(), anyCollection());
         doNothing().when(knowledge).requirePolicyEvidence(any(), anyString(), anyString());
     }
 

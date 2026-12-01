@@ -3,6 +3,7 @@ package com.bizagent.knowledge.service;
 import com.bizagent.common.telemetry.AiTelemetry;
 import com.bizagent.iam.api.IamSession;
 import com.bizagent.knowledge.mapper.KnowledgeIngestMapper;
+import com.bizagent.knowledge.mapper.KnowledgeIngestMapper.Batch;
 import com.bizagent.knowledge.mapper.KnowledgeIngestMapper.Event;
 import com.bizagent.knowledge.mapper.KnowledgeIngestMapper.Job;
 import com.bizagent.knowledge.mapper.KnowledgeMapper;
@@ -56,11 +57,18 @@ final class KnowledgeIngestQueue {
         deliveryGrace = Duration.ofSeconds(Math.clamp(config.getProperty("bizagent.knowledge.ingest.delivery-grace-seconds", Long.class, 300L), 60, 3600));
     }
 
-    /** 在上传/人工重试的现有事务内同时推进任务和 Outbox。持久化主体来自 IAM。 */
-    Job enqueue(long version, IamSession actor, int authVersion) {
+    /** 同事务受理与记录 Outbox。提供核对编号时只解除已结束任务的付费待核对状态，并持久化审计。 */
+    Job enqueue(long version, IamSession actor, int authVersion, String providerReference) {
         String trace = id();
         String event = id();
         Instant now = Instant.now();
+        if (providerReference != null) {
+            var previous = db.lock(version);
+            if (previous == null || db.releaseReviewedHold(version) != 1) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "该版本已无需核对，请刷新后重新查看。");
+            }
+            db.recordPaidReview(trace, previous.traceId(), version, actor.userId(), providerReference, now);
+        }
         if (db.enqueue(version, actor.userId(), actor.shop().id(), authVersion, trace, event, now) != 1
                 || knowledge.enqueueVersion(version) != 1) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "该版本无法重新受理。");
@@ -94,10 +102,29 @@ final class KnowledgeIngestQueue {
         }
     }
 
+    /** 当前版本已核验完成的批次可跳过供应商调用，重新写入向量索引。 */
+    Batch batch(Job job, int offset) {
+        return db.batch(job.versionId(), offset);
+    }
+
+    /** 保存已返回的向量及解除该批待核对标记须一起提交，崩溃后只恢复已有明确结果的批次。 */
+    void saveBatch(Job job, int offset, Batch batch) {
+        tx.executeWithoutResult(status -> {
+            checkpoint(job, "INDEXING", false);
+            db.saveBatch(job.versionId(), offset, batch);
+        });
+    }
+
+    /** 发布成功或原文彻底清理后移除暂存向量。 */
+    void discardBatches(long version) {
+        db.discardBatches(version);
+    }
+
     /** 在版本激活的同一个事务里完成消费。Broker 的 ACK 在事务提交后发送。 */
     void finish(Job job) {
         if (db.finish(job.versionId(), job.runToken()) != 1) throw new StaleIngest();
         db.consumed(job.dispatchId());
+        discardBatches(job.versionId());
     }
 
     /**

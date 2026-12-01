@@ -8,7 +8,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.temporal.ChronoUnit;
 
-/** 首版模拟制度只读预览。持久化补货申请和实际执行仍由后续独立业务完成。 */
+/** 根据已核验事实计算模拟补货资格及建议量，供分析与批准版本复算共用。 */
 public final class ReplenishmentAdvice {
     private static final int WINDOW = 7;
     /** 当前已批准模拟补货规则的库存覆盖预警线。 */
@@ -18,19 +18,20 @@ public final class ReplenishmentAdvice {
     private ReplenishmentAdvice() {}
 
     /**
-     * 以已核验的销量、库存和制度出处计算当前单店 SKU 建议。
-     * 只有固定验收样本具备已确认的无在途资格，其他样本输出待核查资格。
+     * 以已核验的销量、库存、制度及在途事实计算当前店铺单 SKU 建议。
      *
-     * @param tenantId 可信租户
-     * @param shopId 已选单店
      * @param stock 实际业务工具取得的库存及近七日支付销量
      * @param sales 已核验的前后两期经营事实
      * @param units 实际同 SKU 的两期销量
      * @param policy 是否检索并确认了当前有效的配套制度
+     * @param pending 权威单据查询是否确认该店铺 SKU 已有待到货单
      * @return 可展示的决定和可核验的建议量，无充分证据时建议量为空
      */
-    public static Decision evaluate(long tenantId, long shopId, InventoryPosition stock, SalesSummary sales,
-                                    Contribution units, boolean policy) {
+    public static Decision evaluate(InventoryPosition stock, SalesSummary sales, Contribution units,
+                                    boolean policy, boolean pending) {
+        if (pending) {
+            return new Decision("PENDING_REPLENISHMENT", null, "同一店铺 SKU 已有待到货单。");
+        }
         if (!policy || sales.current() == null || sales.previous() == null || units == null || stock.available() == null
                 || stock.snapshotAt() == null || stock.paidUnits() == null || !stock.sku().equals(units.sku())
                 || stock.paidUnits() != units.currentUnits()
@@ -44,10 +45,6 @@ public final class ReplenishmentAdvice {
         var available = BigDecimal.valueOf(stock.available());
         if (available.multiply(BigDecimal.valueOf(WINDOW)).compareTo(volume.multiply(BigDecimal.valueOf(WARNING_COVERAGE_DAYS))) >= 0) {
             return new Decision("COVERED", null, "库存覆盖达到 3 天预警线。");
-        }
-        // PRD 固定模拟样本明确无待到货单。本轮其他对象的在途资格尚无已核验来源。
-        if (tenantId != 1 || shopId != 11 || !"SKU-A".equals(stock.sku())) {
-            return new Decision("ELIGIBILITY_UNKNOWN", null, "库存覆盖低于 3 天，待核查当前 SKU 的在途资格。");
         }
         long quantity = volume.multiply(BigDecimal.valueOf(TARGET)).divide(BigDecimal.valueOf(WINDOW), 0, RoundingMode.CEILING)
                 .subtract(available).max(BigDecimal.ZERO).longValueExact();

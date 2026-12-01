@@ -47,7 +47,7 @@ public interface IamScopeMapper {
             """)
     List<RoleGrant> findGrants(@Param("userId") long userId, @Param("tenantId") long tenantId);
 
-    /** 审批事务中锁住实际授予权限的账号、租户、店铺、角色及授权关系。 */
+    /** 审批和事件交付事务锁住实际授予权限的账号、租户、店铺、角色及授权关系。 */
     @Select("""
             SELECT u.id
             FROM sys_user u JOIN sys_user_shop us ON us.user_id=u.id

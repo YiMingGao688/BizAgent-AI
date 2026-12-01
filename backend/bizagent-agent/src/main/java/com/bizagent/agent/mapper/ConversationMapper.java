@@ -14,6 +14,7 @@ import java.util.List;
 /** 只维护智能体会话与任务表，所有用户查询从服务端范围过滤。 */
 public interface ConversationMapper {
     String OWNER = "c.user_id=#{owner.userId} AND c.tenant_id=#{owner.tenantId} AND c.shop_id=#{owner.shopId}";
+    int HISTORY_PAGE_SIZE = 40;
     String TASK_VIEW = """
             SELECT t.id, t.conversation_id, t.status, t.model_mode, t.model_name, t.inventory_scope,
                    t.tool_steps, t.error_code, t.started_at, q.body AS question, a.body AS answer,t.requested_model
@@ -74,8 +75,10 @@ public interface ConversationMapper {
     @Select(TASK_VIEW + " WHERE t.id=#{id} AND " + OWNER)
     TaskRow task(@Param("owner") Owner owner, @Param("id") String id);
 
+    /** 多读一条源记录判断下一页。失效知识引用在投影时隐藏，游标仍按已扫描记录推进。 */
     @Select(TASK_VIEW + " WHERE t.conversation_id=#{id} AND " + OWNER
-            + " AND (t.inventory_scope=FALSE OR #{inventory}=TRUE) ORDER BY t.created_at DESC, t.id DESC LIMIT 40 OFFSET #{offset}")
+            + " AND (t.inventory_scope=FALSE OR #{inventory}=TRUE) ORDER BY t.created_at DESC, t.id DESC LIMIT "
+            + (HISTORY_PAGE_SIZE + 1) + " OFFSET #{offset}")
     List<TaskRow> history(@Param("owner") Owner owner, @Param("id") String id,
                           @Param("inventory") boolean inventory, @Param("offset") int offset);
 

@@ -233,4 +233,12 @@ public interface KnowledgeMapper {
             JOIN kb_library l ON l.tenant_id=d.tenant_id AND l.id=d.library_id
             """ + VISIBLE + " AND c.id=#{id}")
     Hit visibleChunk(@Param("tenant") long tenant, @Param("manager") boolean manager, @Param("id") String id);
+
+    /** 单事件交付时锁住 ACL、原发布指针及当前引用，直到事件写入响应出口。 */
+    @Select("""
+            SELECT c.id FROM kb_chunk c JOIN kb_version v ON v.id=c.version_id
+            JOIN kb_document d ON d.id=v.document_id
+            JOIN kb_library l ON l.tenant_id=d.tenant_id AND l.id=d.library_id
+            """ + VISIBLE + " AND c.id=#{id} FOR SHARE")
+    String lockVisibleChunk(@Param("tenant") long tenant, @Param("manager") boolean manager, @Param("id") String id);
 }

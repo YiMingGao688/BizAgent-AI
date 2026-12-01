@@ -1,6 +1,7 @@
 package com.bizagent.knowledge.mapper;
 
 import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
@@ -160,4 +161,43 @@ public interface KnowledgeIngestMapper {
             WHERE v.status='UPLOADING' AND t.updated_at<#{before}
             """)
     void expireUploads(@Param("before") Instant before);
+
+    /** @param vectorSpace 受理时固定的向量空间
+     *  @param inputSha256 当前有序批次的文本摘要
+     *  @param vectorPayload 已核验向量的 JSON 暂存
+     */
+    record Batch(String vectorSpace, String inputSha256, String vectorPayload) {}
+
+    /** 原版本、原切片顺序的批次可在重新领取后复用。 */
+    @Select("""
+            SELECT vector_space,input_sha256,vector_payload FROM kb_embedding_batch
+            WHERE version_id=#{version} AND slice_offset=#{offset}
+            """)
+    Batch batch(@Param("version") long version, @Param("offset") int offset);
+
+    /** 只在持有当前入库栅栏的事务内保存批次，提交后才允许后续索引操作。 */
+    @Insert("""
+            INSERT INTO kb_embedding_batch(version_id,slice_offset,vector_space,input_sha256,vector_payload)
+            VALUES(#{version},#{offset},#{batch.vectorSpace},#{batch.inputSha256},#{batch.vectorPayload})
+            """)
+    void saveBatch(@Param("version") long version, @Param("offset") int offset, @Param("batch") Batch batch);
+
+    @Delete("DELETE FROM kb_embedding_batch WHERE version_id=#{version}")
+    void discardBatches(@Param("version") long version);
+
+    /** 人工核对只解除已退出且待核对的原任务。受理与审计由调用事务原子提交。 */
+    @Update("""
+            UPDATE kb_ingest_task SET paid_hold=FALSE WHERE version_id=#{version}
+              AND stage='FAILED' AND paid_hold=TRUE AND run_token IS NULL
+            """)
+    int releaseReviewedHold(@Param("version") long version);
+
+    /** 记录人工核对人、原任务及新受理任务，不将外部编号发往模型或遥测。 */
+    @Insert("""
+            INSERT INTO kb_paid_retry_review(retry_trace_id,previous_trace_id,version_id,reviewer_id,provider_reference,reviewed_at)
+            VALUES(#{retryTrace},#{originalTrace},#{version},#{user},#{reference},#{at})
+            """)
+    void recordPaidReview(@Param("retryTrace") String retryTrace, @Param("originalTrace") String originalTrace,
+                          @Param("version") long version, @Param("user") long user,
+                          @Param("reference") String reference, @Param("at") Instant at);
 }

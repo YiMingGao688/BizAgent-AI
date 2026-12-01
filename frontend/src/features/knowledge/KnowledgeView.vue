@@ -44,7 +44,7 @@ const topic = ref('')
 const indexing = ref(false)
 const indexNotice = ref('')
 const dialog = ref<HTMLDialogElement>()
-const action = ref<'library' | 'upload' | 'version' | 'delete' | null>(null)
+const action = ref<'library' | 'upload' | 'version' | 'delete' | 'review' | null>(null)
 const name = ref('')
 const adminOnly = ref(false)
 const policy = ref(false)
@@ -65,6 +65,7 @@ const issues: Record<string, string> = {
   EMBEDDING_PROVIDER_FAILED: '嵌入服务请求失败', OBJECT_WRITE_FAILED: '原件存储失败',
   EMBEDDING_RATE_LIMITED: '嵌入服务限流', EMBEDDING_TIMEOUT: '嵌入服务超时',
   EMBEDDING_PROVIDER_TRANSIENT: '嵌入服务暂不可用', EMBEDDING_REVIEW_REQUIRED: '需核对供应商用量，暂停重试',
+  EMBEDDING_CHECKPOINT_MISMATCH: '当前向量配置或切片与已完成批次不一致',
   OBJECT_READ_FAILED: '原件暂不可读', OBJECT_MISSING: '原件不存在，请重新上传', OBJECT_FORBIDDEN: '存储访问被拒绝',
   OBJECT_INVALID: '原件内容或校验值无效', VECTOR_WRITE_FAILED: '向量索引写入失败', VECTOR_UNAVAILABLE: '向量索引暂不可用',
   VECTOR_DELETE_FAILED: '向量索引暂不可用', VECTOR_PARTIAL_WRITE: '向量索引未完整写入',
@@ -183,6 +184,10 @@ async function perform() {
       }
     } else if (action.value === 'delete' && doc) {
       await http.delete('/knowledge/documents/' + doc.id, { headers, params })
+    } else if (action.value === 'review' && doc) {
+      const latest = doc.versions[0]
+      if (!latest?.paidReviewRequired) return
+      await http.post(retryPath(doc.id, latest.id), { providerReference: name.value.trim() }, { headers, params })
     } else if (file.value && selection) {
       const body = new FormData()
       body.append('file', file.value)
@@ -204,6 +209,11 @@ async function perform() {
   }
 }
 
+/** 普通重试和已核对恢复沿用同一失败版本接口。 */
+function retryPath(documentId: number, versionId: number) {
+  return '/knowledge/documents/' + documentId + '/versions/' + versionId + '/retry'
+}
+
 async function retry(doc: KnowledgeDocument, versionId: number) {
   const ticket = view
   const params = scope.value
@@ -213,7 +223,7 @@ async function retry(doc: KnowledgeDocument, versionId: number) {
   try {
     const headers = await csrfHeaders()
     if (ticket !== view) return
-    await http.post('/knowledge/documents/' + doc.id + '/versions/' + versionId + '/retry', {}, { headers, params })
+    await http.post(retryPath(doc.id, versionId), {}, { headers, params })
     if (ticket === view) await loadDocuments()
   } catch (cause) {
     if (ticket === view) failure(cause, '重新解析暂时不可用。')
@@ -414,6 +424,8 @@ onBeforeUnmount(() => {
                     <span v-else class="quiet">{{ vectorLabel(version.vectorSpace) }}</span>
                     <button v-if="canManage && version.retryAllowed && version.id === current.versions[0]?.id && !current.cleanupPending"
                       class="kb-inline" type="button" :disabled="busy" @click="retry(current, version.id)">重试入库</button>
+                    <button v-if="canManage && version.paidReviewRequired && version.id === current.versions[0]?.id && !current.cleanupPending"
+                      class="kb-inline" type="button" :disabled="busy" @click="openAction('review')">登记核对结果</button>
                     <span v-if="active?.id === version.id" class="published"><CheckCircle2 :size="14" />当前有效</span>
                   </li>
                 </ol>
@@ -456,13 +468,18 @@ onBeforeUnmount(() => {
     </div>
     <dialog ref="dialog" class="kb-dialog" aria-labelledby="kb-dialog-title">
       <form @submit.prevent="perform">
-        <h2 id="kb-dialog-title">{{ action === 'library' ? '新建知识库' : action === 'delete' ? '删除文档' : action === 'version' ? '上传新版本' : '上传 PDF' }}</h2>
+        <h2 id="kb-dialog-title">{{ action === 'library' ? '新建知识库' : action === 'delete' ? '删除文档' : action === 'review' ? '核对付费请求' : action === 'version' ? '上传新版本' : '上传 PDF' }}</h2>
         <template v-if="action === 'library'">
           <label for="kb-library-input">知识库名称</label>
           <input id="kb-library-input" v-model="name" maxlength="80" required />
           <label class="check"><input v-model="adminOnly" type="checkbox" />仅本租户管理员可见</label>
         </template>
         <p v-else-if="action === 'delete'">删除后，「{{ current?.name }}」会从搜索结果与历史引用中撤销。</p>
+        <template v-else-if="action === 'review'">
+          <p>请先确认原请求已结束，并获准为未保存的批次重新调用。</p>
+          <label for="kb-provider-reference">账单或服务商工单编号</label>
+          <input id="kb-provider-reference" v-model="name" minlength="3" maxlength="80" required autocomplete="off" />
+        </template>
         <template v-else>
           <label for="kb-file">文本型 PDF，最多 10 MiB、30 页</label>
           <input id="kb-file" type="file" accept=".pdf,application/pdf" required @change="chooseFile" />
@@ -471,8 +488,8 @@ onBeforeUnmount(() => {
         <p v-if="notice || error" class="kb-error" role="alert">{{ notice || error }}</p>
         <div class="dialog-actions">
           <Button type="button" variant="outline" @click="dialog?.close()">取消</Button>
-          <Button type="submit" :disabled="busy || (action === 'library' && !name.trim()) || ((action === 'upload' || action === 'version') && !file)">
-            {{ action === 'delete' ? '确认删除' : '保存' }}
+          <Button type="submit" :disabled="busy || ((action === 'library' || action === 'review') && !name.trim()) || ((action === 'upload' || action === 'version') && !file)">
+            {{ action === 'delete' ? '确认删除' : action === 'review' ? '确认并恢复入库' : '保存' }}
           </Button>
         </div>
       </form>

@@ -20,6 +20,7 @@ export interface Version {
   retryAt?: string | null
   deliveryError?: string | null
   retryAllowed?: boolean
+  paidReviewRequired?: boolean
 }
 
 export interface KnowledgeDocument {

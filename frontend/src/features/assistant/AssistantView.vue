@@ -212,7 +212,7 @@ watch([chosen, turns], async ([id, rows], [previousId, previousRows]) => {
           </header>
           <div ref="messageScroll" class="chat-scroll" aria-label="对话消息" tabindex="0">
             <div v-if="loading && !turns.length" class="chat-loading" role="status"><LoaderCircle :size="19" class="spinning" />正在读取会话</div>
-            <div v-else-if="!turns.length" class="chat-empty">
+            <div v-else-if="!turns.length && !olderTurns" class="chat-empty">
               <div class="assistant-mark"><Sparkles :size="23" aria-hidden="true" /></div>
               <h2>今天想了解哪些经营数据？</h2>
               <p>查询当前店铺的销售、商品变化或库存。</p>

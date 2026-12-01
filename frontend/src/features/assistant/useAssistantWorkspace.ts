@@ -51,12 +51,12 @@ export function useAssistantWorkspace() {
   const displayModel = computed(() => pending.value?.model ?? model.value ?? turns.value.at(-1)?.model)
   const modelReady = computed(() => !!model.value?.name || modelOptions.value.some(item => item.key === selectedModel.value))
   const canSend = computed(() => !!scope.value && !blocked.value && modelReady.value
-    && !loading.value && !pending.value && !submitting.value && !!question.value.trim())
+    && !loading.value && !paging.value && !pending.value && !submitting.value && !!question.value.trim())
   let view = 0
   let source: EventSource | undefined
   let recovery: number | undefined
   let attempts = 0
-  let historyOffset = 0
+  let historyOffset: number | null = null
   let listOffset = 0
   let request: { conversationId: string; clientRequestId: string; question: string; modelKey?: string } | undefined
 
@@ -77,7 +77,7 @@ export function useAssistantWorkspace() {
     error.value = ''
     submitting.value = stopping.value = loading.value = paging.value = false
     link.value = 'idle'
-    historyOffset = 0
+    historyOffset = null
     olderTurns.value = false
   }
 
@@ -163,18 +163,21 @@ export function useAssistantWorkspace() {
     const ticket = view
     if (!id || !scope.value || blocked.value || loading.value || paging.value) return
     const offset = more ? historyOffset : 0
+    if (offset === null) return
     if (more) paging.value = true
     else loading.value = true
     try {
-      const { data } = await http.get<AgentTask[]>(conversationPath + '/' + id + '/messages', {
+      const { data, headers } = await http.get<AgentTask[]>(conversationPath + '/' + id + '/messages', {
         params: { ...scope.value, offset },
       })
       if (ticket !== view) return
       const chronological = [...data].reverse()
       const merged = more ? [...chronological, ...turns.value] : chronological
       turns.value = [...new Map(merged.map(item => [item.id, item])).values()]
-      historyOffset = offset + data.length
-      olderTurns.value = data.length === PAGE_SIZE
+      // 游标按服务端实际扫描的记录推进，失效引用造成空页时也可继续翻页。
+      const next = Number(headers['x-bizagent-next-offset'])
+      historyOffset = Number.isSafeInteger(next) && next > offset ? next : null
+      olderTurns.value = historyOffset !== null
       const current = pending.value
       if (!more && !source && current) connect(current.id, current.sequence)
     } catch (cause) {
@@ -192,7 +195,7 @@ export function useAssistantWorkspace() {
     const index = turns.value.findIndex(item => item.id === task.id)
     if (index === -1) {
       turns.value = [...turns.value, task]
-      historyOffset++
+      if (historyOffset !== null) historyOffset++
     } else turns.value = turns.value.map(item => item.id === task.id ? task : item)
   }
 
@@ -291,7 +294,7 @@ export function useAssistantWorkspace() {
   }
 
   async function send(text = question.value.trim()) {
-    if (!scope.value || blocked.value || !modelReady.value || submitting.value || pending.value || loading.value || !text) return
+    if (!scope.value || blocked.value || !modelReady.value || submitting.value || pending.value || loading.value || paging.value || !text) return
     let ticket = view
     submitting.value = true
     error.value = ''

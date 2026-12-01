@@ -63,6 +63,7 @@ poc/         保留的两个独立兼容性验证工程
 
 ## 验收与学习
 
+- [交接文档：当前状态、账号、常用命令与遗留债务](docs/HANDOVER.md)
 - [最终验收、五条演示、性能与已知限制](docs/eval/FINAL-ACCEPTANCE.md)
 - [Compose 部署、配置、备份恢复及开发命令](docs/deploy/DEPLOYMENT.md)
 - [PRD](docs/01-PRD.md) · [系统架构与核心调用链](docs/02-ARCHITECTURE.md) · [数据模型 ER 图](docs/design/data-model.md)

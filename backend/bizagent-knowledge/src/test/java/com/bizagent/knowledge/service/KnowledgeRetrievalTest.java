@@ -41,6 +41,49 @@ class KnowledgeRetrievalTest {
     }
 
     @Test
+    void exactIdentifiersDoNotMatchPrefixesAndSkuContextCanUseGeneralPolicy() {
+        lookup();
+        when(embeddings.space()).thenReturn(EmbeddingVectors.QWEN);
+        when(milvus.search(anyString(), eq(1L), anyList(), anyList(), anyInt()))
+                .thenReturn(List.of(match("one", .88f), match("two", .81f), match("retired", .77f)));
+        when(db.visibleChunk(1L, true, "one")).thenReturn(textHit("one", 7, "单据 ABC-3001。"));
+        when(db.visibleChunk(1L, true, "two")).thenReturn(textHit("two", 8, "单据 ABC-300，适用于同店商品。"));
+        var service = engine();
+        assertEquals(List.of("two"), denseResult(service, "请查：ＡＢＣ－３００").references().stream()
+                .map(KnowledgeQueries.Reference::chunkId).toList());
+        assertEquals(KnowledgeQueries.Status.EMPTY, denseResult(service, "核对 ABC-300 与 MISSING-789").status());
+        assertEquals(KnowledgeQueries.Status.MATCHED, denseResult(service, "SKU-A 发货制度怎么执行？").status());
+        verify(milvus, never()).keywords(anyLong(), anyList(), anyString(), anyInt());
+    }
+
+    @Test
+    void weakDenseRequiresMaterialKeywordProofFromTheSameLiveVersion() {
+        lookup();
+        when(embeddings.space()).thenReturn(EmbeddingVectors.QWEN);
+        when(milvus.search(anyString(), eq(1L), anyList(), anyList(), anyInt()))
+                .thenReturn(List.of(match("one", .39f), match("retired", .38f)));
+        var service = engine();
+        when(milvus.keywords(eq(1L), anyList(), anyString(), anyInt()))
+                .thenReturn(List.of(match("two", 12f), match("foreign", 11f), match("retired", 10f)));
+        when(milvus.keywordTokens(anyList())).thenReturn(List.of(List.of("制度", "退还"), List.of("制度", "退还")));
+        assertEquals(KnowledgeQueries.Status.EMPTY, denseResult(service, "退还制度怎么执行？").status());
+
+        when(milvus.keywords(eq(1L), anyList(), anyString(), anyInt())).thenReturn(List.of(match("one", 4f)));
+        when(milvus.keywordTokens(anyList())).thenReturn(List.of(List.of("制度", "退还"), List.of("制度", "收货")));
+        assertEquals(KnowledgeQueries.Status.EMPTY, denseResult(service, "退还制度怎么执行？").status());
+        when(milvus.keywordTokens(anyList())).thenReturn(List.of(List.of("制度", "退还"), List.of("制度", "退还")));
+        var accepted = denseResult(service, "退还制度怎么执行？");
+        assertEquals(List.of("DENSE"), accepted.references().getFirst().sources());
+        assertEquals(.39f, accepted.references().getFirst().score());
+
+        when(milvus.keywordTokens(anyList())).thenThrow(new KnowledgeUnavailable("KEYWORD_ANALYZER_FAILED"));
+        assertTrue(denseResult(service, "退还制度怎么执行？").notices().contains("DENSE_EVIDENCE_INSUFFICIENT"));
+        when(milvus.search(anyString(), eq(1L), anyList(), anyList(), anyInt())).thenReturn(List.of(match("one", .55f)));
+        assertEquals(KnowledgeQueries.Status.MATCHED, denseResult(service, "换种说法询问相同规则").status());
+        verifyNoInteractions(reranker);
+    }
+
+    @Test
     void ranksAreDeduplicatedAndOnlyAuthorizedVersionsReachRerank() {
         lookup();
         when(milvus.search(anyString(), eq(1L), anyList(), anyList(), anyInt()))
@@ -125,7 +168,15 @@ class KnowledgeRetrievalTest {
 
     private static MilvusVectors.Match match(String key, float score) { return new MilvusVectors.Match(key, score); }
     private static KnowledgeMapper.Hit hit(String key, long version) {
-        return new KnowledgeMapper.Hit(key, 2, 100, "规则.pdf", version, 1, 2, "正文 " + key, null);
+        return textHit(key, version, "正文 " + key);
+    }
+
+    private static KnowledgeMapper.Hit textHit(String key, long version, String text) {
+        return new KnowledgeMapper.Hit(key, 2, 100, "规则.pdf", version, 1, 2, text, null);
+    }
+
+    private KnowledgeQueries.Search denseResult(KnowledgeRetrieval service, String question) {
+        return service.query(scope, 100L, question, 5, Strategy.DENSE, RewriteContext.NONE, false).result();
     }
 
     @SuppressWarnings("unchecked")

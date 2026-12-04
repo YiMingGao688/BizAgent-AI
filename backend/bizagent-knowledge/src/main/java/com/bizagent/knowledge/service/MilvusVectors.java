@@ -16,6 +16,7 @@ import io.milvus.v2.service.collection.request.HasCollectionReq;
 import io.milvus.v2.service.collection.request.LoadCollectionReq;
 import io.milvus.v2.service.vector.request.DeleteReq;
 import io.milvus.v2.service.vector.request.SearchReq;
+import io.milvus.v2.service.vector.request.RunAnalyzerReq;
 import io.milvus.v2.service.vector.request.UpsertReq;
 import io.milvus.v2.service.vector.request.data.FloatVec;
 import io.milvus.v2.service.vector.request.data.EmbeddedText;
@@ -73,6 +74,19 @@ final class MilvusVectors {
     /** 使用和入库相同的中文分析器。授权范围在向量服务内部先过滤。 */
     List<Match> keywords(long tenant, List<Long> versions, String query, int limit) {
         return recall(KEYWORDS, tenant, versions, new EmbeddedText(analyzerText(query)), "terms", IndexParam.MetricType.BM25, limit);
+    }
+
+    /** 对原问和已复核的极少量候选使用全文集合的同一分词器。无模型请求或索引写入。 */
+    List<List<String>> keywordTokens(List<String> texts) {
+        try {
+            var result = connect().runAnalyzer(RunAnalyzerReq.builder().collectionName(collection(KEYWORDS))
+                    .fieldName("body").databaseName(database).texts(texts.stream().map(MilvusVectors::analyzerText).toList())
+                    .withDetail(false).build()).getResults();
+            if (result.size() != texts.size()) throw new KnowledgeUnavailable("KEYWORD_ANALYZER_FAILED");
+            return result.stream().map(row -> row.getTokens().stream().map(token -> token.getToken()).toList()).toList();
+        } catch (RuntimeException unavailable) {
+            throw new KnowledgeUnavailable("KEYWORD_ANALYZER_FAILED");
+        }
     }
 
     private List<Match> recall(String space, long tenant, List<Long> versions,

@@ -7,37 +7,48 @@ import com.bizagent.agent.service.AgentConversationStore.Snapshot;
 import com.bizagent.common.telemetry.AiTelemetry;
 import com.bizagent.common.telemetry.AiTraceScope;
 import jakarta.annotation.PreDestroy;
+import jakarta.servlet.AsyncContext;
+import jakarta.servlet.AsyncEvent;
+import jakarta.servlet.AsyncListener;
+import jakarta.servlet.ServletOutputStream;
+import jakarta.servlet.WriteListener;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
-import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Semaphore;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.BooleanSupplier;
 
 /** 每条连接按序观察已持久化的任务快照，与运行任务分离。 */
 @Service
 @Profile("local & !demo & !prod & !production")
 public class AgentTaskStream {
+    private static final byte[] CONNECTED = bytes(":connected\n\n");
+    private static final byte[] HEARTBEAT = bytes(":heartbeat\n\n");
+    private static final byte[] ACCESS_CHANGED = bytes("event:access_changed\ndata:{\"code\":\"DENIED\"}\n\n");
     private final AgentConversationStore store;
     private final AiTelemetry telemetry;
+    private final JsonMapper json;
     private final Semaphore subscribers = new Semaphore(24);
     private final java.util.concurrent.ExecutorService connections = Executors.newVirtualThreadPerTaskExecutor();
 
-    AgentTaskStream(AgentConversationStore store, AiTelemetry telemetry) {
+    AgentTaskStream(AgentConversationStore store, AiTelemetry telemetry, JsonMapper json) {
         this.store = store;
         this.telemetry = telemetry;
+        this.json = json;
     }
 
     @PreDestroy
@@ -51,12 +62,14 @@ public class AgentTaskStream {
      * @param scope 连接建立时的可信主体、范围和后续 IAM 复核入口
      * @param id 已受理的任务标识
      * @param after 客户端已经消费的最后一个事件序号
-     * @param responseStarted MVC 已提交响应头与初始注释的检查
-     * @return 同源 MVC 事件流，终态或撤权后关闭
+     * @param request 用于启动同源 Servlet 异步订阅的请求
+     * @param response 保留过滤器包装的非阻塞响应出口，终态或撤权后关闭
      * @throws ResponseStatusException 任务不可见或并发连接数已经达到上限
      * @throws AccessDeniedException 无权订阅当前任务
+     * @throws IOException 无法打开 Servlet 输出流
      */
-    public SseEmitter subscribe(Scope scope, String id, int after, BooleanSupplier responseStarted) {
+    public void subscribe(Scope scope, String id, int after, HttpServletRequest request,
+                          HttpServletResponse response) throws IOException {
         var initial = store.load(scope, id);
         if (after > initial.task().sequence()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "事件序号超过任务已提交的进度。");
@@ -64,23 +77,33 @@ public class AgentTaskStream {
         if (!subscribers.tryAcquire()) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "分析连接繁忙，请稍后重连。");
         }
-        var emitter = new SseEmitter(60_000L);
-        var detached = new AtomicBoolean();
-        emitter.onCompletion(() -> detached.set(true));
-        emitter.onTimeout(() -> detached.set(true));
-        emitter.onError(error -> detached.set(true));
+        AsyncContext async = null;
         try {
-            connections.execute(() -> tail(scope, initial, after, emitter, detached, responseStarted));
-            return emitter;
+            response.setContentType(MediaType.TEXT_EVENT_STREAM_VALUE);
+            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+            response.setHeader("Cache-Control", "no-store");
+            response.setHeader("X-Accel-Buffering", "no");
+            response.setHeader("X-BizAgent-Trace-Id", id);
+            var output = response.getOutputStream();
+            async = request.startAsync(request, response);
+            async.setTimeout(60_000L);
+            var outlet = new Outlet(async, output);
+            async.addListener(outlet);
+            output.setWriteListener(outlet);
+            connections.execute(() -> tail(scope, initial, after, outlet));
         } catch (RejectedExecutionException shuttingDown) {
             subscribers.release();
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "分析订阅暂时不可用。");
+            response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+            if (async != null) complete(async);
+        } catch (IOException | RuntimeException failure) {
+            subscribers.release();
+            if (async != null) complete(async);
+            throw failure;
         }
     }
 
     /** 交付前核验每个分片，空闲时复核当前授权并用注释心跳发现连接断开。 */
-    private void tail(Scope scope, Snapshot snapshot, int cursor, SseEmitter emitter, AtomicBoolean detached,
-                      BooleanSupplier responseStarted) {
+    private void tail(Scope scope, Snapshot snapshot, int cursor, Outlet outlet) {
         long lastCheck = System.nanoTime();
         long lastWrite = lastCheck;
         String id = snapshot.task().id();
@@ -88,85 +111,125 @@ public class AgentTaskStream {
                 scope.initial().shop().id(), null);
         Instant started = Instant.now();
         String state = "DISCONNECTED";
+        boolean connected = false;
         try (var binding = AiTraceScope.bind(trace)) {
-            // MVC 初始化前只允许缓冲注释。业务事件等响应真正开始后才检查授权并写出。
-            emitter.send(SseEmitter.event().comment("connected"));
-            while (!responseStarted.getAsBoolean() && !detached.get()) {
-                if (System.nanoTime() - lastCheck >= 5_000_000_000L) {
-                    emitter.complete();
-                    return;
+            while (!outlet.detached) {
+                if (!connected && outlet.tryWrite(CONNECTED)) {
+                    outlet.flush();
+                    connected = true;
+                    lastWrite = System.nanoTime();
                 }
-                Thread.sleep(10);
-            }
-            while (!detached.get()) {
-                if (snapshot.task().sequence() > cursor) {
+                if (connected && snapshot.task().sequence() > cursor && outlet.ready()) {
                     var events = events(snapshot);
-                    while (!detached.get() && cursor < events.size()) {
+                    while (cursor < events.size() && outlet.ready()) {
                         var event = events.get(cursor);
-                        var message = SseEmitter.event().id(Integer.toString(cursor + 1))
-                                .name(event.name()).data(event.payload(), MediaType.APPLICATION_JSON);
-                        store.deliver(scope, snapshot, () -> writeEvent(emitter, message));
+                        // 序列化和刷新在锁外。整帧进入 Servlet 出口后才推进游标。
+                        byte[] frame = bytes("id:" + (cursor + 1) + "\nevent:" + event.name()
+                                + "\ndata:" + json.writeValueAsString(event.payload()) + "\n\n");
+                        if (!store.deliver(scope, snapshot, () -> outlet.tryWrite(frame))) break;
                         cursor++;
                         lastCheck = lastWrite = System.nanoTime();
+                        outlet.flush();
                     }
                 }
-                if (snapshot.task().status().terminal()) {
+                boolean caughtUp = connected && cursor >= snapshot.task().sequence();
+                if (caughtUp && snapshot.task().status().terminal()) {
                     state = "OK";
                     break;
                 }
                 long now = System.nanoTime();
                 if (now - lastCheck >= 1_000_000_000L) {
+                    // 出口不可写时仍定期复核撤权，避免慢客户端无限保留旧任务。
+                    if (!caughtUp) snapshot = store.poll(scope, id);
                     store.requireDelivery(scope, snapshot);
                     lastCheck = now;
                 }
-                if (now - lastWrite >= 5_000_000_000L) {
-                    store.requireDelivery(scope, snapshot);
-                    emitter.send(SseEmitter.event().comment("heartbeat"));
+                if (connected && now - lastWrite >= 5_000_000_000L && outlet.tryWrite(HEARTBEAT)) {
+                    outlet.flush();
                     lastWrite = now;
                 }
                 Thread.sleep(200);
-                snapshot = store.poll(scope, id);
+                if (caughtUp) snapshot = store.poll(scope, id);
             }
-            emitter.complete();
         } catch (AccessDeniedException revoked) {
             state = "DENIED";
-            // 已传输内容无法撤回。排队数据丢弃，只发送无业务字段的关闭通知。
-            signalAccessChange(emitter, detached);
+            // 只发无业务字段的关闭通知。出口仍不可写时直接关闭，由重连预检拒绝。
+            try {
+                if (outlet.tryWrite(ACCESS_CHANGED)) outlet.flush();
+            } catch (IOException | UncheckedIOException | IllegalStateException disconnected) {
+                // 浏览器已离开，订阅关闭不影响原任务。
+            }
         } catch (IOException | UncheckedIOException disconnected) {
             // 容器负责关闭写入失败的连接。后台任务继续运行。
         } catch (InterruptedException stopped) {
             state = "CANCELLED";
             Thread.currentThread().interrupt();
-            emitter.complete();
         } catch (RuntimeException closed) {
             state = "FAILED";
-            emitter.complete();
         } finally {
-            telemetry.stage(trace, "SSE_DELIVERY", "SUBSCRIBE", started, state, null);
-            subscribers.release();
-        }
-    }
-
-    /** 将单事件出口的连接错误交还订阅循环处理，授权事务随之释放行锁。 */
-    private void writeEvent(SseEmitter emitter, SseEmitter.SseEventBuilder message) {
-        try {
-            emitter.send(message);
-        } catch (IOException disconnected) {
-            throw new UncheckedIOException(disconnected);
-        }
-    }
-
-    /** 使用固定撤权通知结束前端重连，避免携带原任务或工具内容。 */
-    private void signalAccessChange(SseEmitter emitter, AtomicBoolean detached) {
-        try {
-            if (!detached.get()) {
-                emitter.send(SseEmitter.event().name("access_changed").data("{\"code\":\"DENIED\"}",
-                        MediaType.APPLICATION_JSON));
+            outlet.detached = true;
+            complete(outlet.async);
+            try {
+                telemetry.stage(trace, "SSE_DELIVERY", "SUBSCRIBE", started, state, null);
+            } finally {
+                subscribers.release();
             }
-            emitter.complete();
-        } catch (IOException | IllegalStateException disconnected) {
-            // 浏览器已离开，保持分析任务与订阅生命周期独立。
         }
+    }
+
+    private static byte[] bytes(String frame) {
+        return frame.getBytes(StandardCharsets.UTF_8);
+    }
+
+    /** 容器可能已因断线关闭上下文。完成响应不进入授权事务。 */
+    private static void complete(AsyncContext async) {
+        try {
+            async.complete();
+        } catch (IllegalStateException disconnected) {
+            // 连接已结束。
+        }
+    }
+
+    /** 容器回调只标记状态，由每条订阅的唯一工作线程写入，避免并发操作同一响应。 */
+    private static final class Outlet implements WriteListener, AsyncListener {
+        private final AsyncContext async;
+        private final ServletOutputStream output;
+        private volatile boolean detached;
+        private volatile boolean started;
+
+        private Outlet(AsyncContext async, ServletOutputStream output) {
+            this.async = async;
+            this.output = output;
+        }
+
+        private boolean ready() {
+            return started && !detached && output.isReady();
+        }
+
+        /** 锁内再次检查出口。没有写入容量时立即返回，连接可写后再做授权事务。 */
+        private boolean tryWrite(byte[] frame) {
+            if (!ready()) return false;
+            try {
+                output.write(frame);
+                return true;
+            } catch (IOException disconnected) {
+                throw new UncheckedIOException(disconnected);
+            }
+        }
+
+        private void flush() throws IOException {
+            if (ready()) output.flush();
+        }
+
+        @Override public void onWritePossible() { started = true; }
+        @Override public void onError(Throwable disconnected) { detached = true; }
+        @Override public void onComplete(AsyncEvent event) { detached = true; }
+        @Override public void onTimeout(AsyncEvent event) {
+            detached = true;
+            complete(event.getAsyncContext());
+        }
+        @Override public void onError(AsyncEvent event) { detached = true; }
+        @Override public void onStartAsync(AsyncEvent event) { }
     }
 
     /** 事件顺序由稳定的受理、领取、工具日志及终态字段推导，重启后仍可重放。 */

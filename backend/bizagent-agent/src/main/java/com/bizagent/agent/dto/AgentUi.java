@@ -11,6 +11,9 @@ import java.util.List;
  * @param nodes 保持模型编排顺序的根组件
  */
 public record AgentUi(int version, List<Node> nodes) {
+    /** 用户显式选择的视图格式。两种格式都使用原答复的统计口径。 */
+    public enum PresentationFormat { BAR, TABLE }
+
     /**
      * @param type 白名单组件类型
      * @param title 服务端按数据视图赋予的标题

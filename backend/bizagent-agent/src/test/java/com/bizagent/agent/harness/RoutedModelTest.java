@@ -102,6 +102,18 @@ class RoutedModelTest {
     }
 
     @Test
+    void layoutRepairUsesOnlySelectedProviderAndRecordsUsage() {
+        when(primary.stream(anyList(), eq(List.of()), isNull())).thenReturn(Flux.just(ChatResponse.builder()
+                .usage(ChatUsage.builder().inputTokens(321).outputTokens(26).build()).build()));
+        assertNotNull(routed.streamLayoutRepair(List.of(), null).last().block(Duration.ofSeconds(2)));
+        verify(primaryBill).finish(new AiTelemetry.Tokens(321, 26, 0), "OK", null);
+        when(primary.stream(anyList(), eq(List.of()), isNull())).thenReturn(Flux.error(
+                new HttpTransportException("fixture", 429, "unsafe-body")));
+        assertThrows(HttpTransportException.class, () -> routed.streamLayoutRepair(List.of(), null).last().block(Duration.ofSeconds(2)));
+        verifyNoInteractions(fallback);
+    }
+
+    @Test
     void missingUsageAndMissingCacheStayUnknown() {
         assertNull(RoutedModel.tokens(null, false));
         var usage = ChatUsage.builder().inputTokens(50).outputTokens(10).build();

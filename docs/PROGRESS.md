@@ -1,6 +1,12 @@
 # BizAgent AI 项目进度
 
-**记录日期** 2026-11-29
+**记录日期** 2026-12-03
+
+## 2026-12-03 最终收尾更新
+
+V1.0 功能开发和付费专项结束。受控候选 `v1.0.0-rc20261203` 已通过 176 项 Maven 回归、Docker/Nginx/SSE、历史数据恢复、原会话投影及可控业务演示。2026-12-04 已在 18080 完成 `v1.0.0-rc20261203` 切换、五卷冷备恢复及零付费冒烟。正式发布后进入维护与源码学习。 [受控发布与回归](deploy/FINAL-RC.md) · [升级与回滚](deploy/CONTROLLED-UPGRADE.md)
+
+最新流式协议修复和 196 项回归已独立归档。独立补丁版 Qwen4-Max 完成真实概览三工具调用，最终答复触发 `RESULT_FIELDS` 后按条件停止，补货引用未执行。真实柱图、显式展示与同会话自然语言切表的通过证据保留。 [真实验收](eval/QWEN4-EXPERIMENT.md)
 
 | 阶段 | 状态 | 当前证据 |
 | --- | --- | --- |
@@ -20,6 +26,7 @@
 | P1 正式工程第十一轮 | RocketMQ 异步知识入库与任务可靠性已通过报告层面验收 | [复现与运行证据](eval/KNOWLEDGE-MQ.md) · [知识中心](design/knowledge-mq-ingestion.png) |
 | P1 正式工程第十二轮 | 只读 MCP、真实 Qwen 单工具、真实异步 Embedding 和外部 Trace 已通过报告层面验收 | [联调记录](eval/MCP-OBSERVABILITY.md) · [Jaeger](design/supplier-mcp-jaeger.png) |
 | 正式工程第十三轮 | 已完成本机容器部署、IAM 缺口修复、可控场景及隔离恢复验证，V1.0 功能范围冻结 | [验收与遗留](eval/FINAL-ACCEPTANCE.md) · [部署指南](deploy/DEPLOYMENT.md) |
+| V1.0 发布后修复 | 修复已提交，隔离回归与默认 GitHub Actions 通过。本机发布标识 `v1.0.0-r13fix` | [交接](HANDOVER.md) · [发布后复验](eval/FINAL-ACCEPTANCE.md#发布后修复复验2026-12-01) · [CI 运行](https://github.com/YiMingGao688/BizAgent-AI/actions/runs/46567569888) |
 
 ## 首轮交付
 
@@ -99,28 +106,28 @@
 - 旧 8080 实例运行第五轮 JAR。事故请求以可控模式结束为 `UNSUPPORTED`，当轮工具调用为零，允许工具列表缺少知识检索。第七轮修复前的实例已能检索制度，但将同一问题路由至单独的制度查询。
 - Vite 开发和预览统一使用可配置的后端地址。本机联调指向 8083。可控模式组合已有的制度和 SKU 库存条件，HarnessAgent 明确区分只读库存诊断和实际写操作。制度、库存及销量仍由授权工具提供，Java 按核验证据计算建议量。
 - 可控模式在 5173 实测原句及两种改写均调用库存、经营统计、SKU 销量贡献和知识检索，并返回建议量 100 件及《补货制度》第 2 页。单独问制度和库存只调用对应工具，明确下单请求调用工具为零。4183 浏览器验证原句的库存、建议、引用和四项 SSE 工具事件。该次 Maven 81 项通过，前端生产构建通过。验证证据位于 `backend/target/replenishment-fix`。
-- 获准后，`deepseek-flash` 的首次请求已完成四项工具调用，在最终证据集合校验时被拒。绑定调整后，原句、柱状图改写和表格追问均实测得到同一库存、销量、制度证据及 100 件建议。真实柱状图布局触发固定视图，表格成功由模型选择并通过校验。两轮销量数据一致，真实柱状图到表格的完整切换待复测。实际配额使用为 DeepSeek 8 / 8 次、北京百炼 `text-embedding-v4` 4 / 5 次。 [原句](../backend/target/replenishment-fix/authorized-original.json) · [柱状图改写](../backend/target/replenishment-fix/authorized-bar.json) · [表格追问](../backend/target/replenishment-fix/authorized-table.json)
+- 获准后，`deepseek-flash` 的首次请求已完成四项工具调用，在最终证据集合校验时被拒。绑定调整后，原句、柱状图改写和表格追问均实测得到同一库存、销量、制度证据及 100 件建议。真实柱状图布局触发固定视图，表格成功由模型选择并通过校验。两轮销量数据一致，真实柱状图到表格的完整切换待复测。实际配额使用为 DeepSeek 8 / 8 次、北京百炼 `text-embedding-v4` 4 / 5 次。 该轮本机临时产物见原隔离验收记录。
 
 ## 第八轮交付
 
 - 从通过证据校验的补货分析生成预览。运营人员确认后进入待审批，同店独立主管批准后由 Java 复核权限、政策、库存、销量和在途状态。审批冻结参数及版本。模拟补货单、执行成功状态和审计记录同事务提交，库存不随建单改变。
 - V8 新建业务政策、草案、提交键、审批执行审计、模拟补货单五张表。V9 为本地模拟运营与主管配置批准分工。首次提交在知识原件或索引不可用时暂停，既有草案按独立业务政策继续复核。
 - 本地服务接口包括 `GET /api/runtime` 及 `/api/execution/replenishments` 下的列表、预览 `POST /previews`、详情 `GET /{id}`、确认 `POST /{id}/submit`、决策 `POST /{id}/decision`、核对与授权重试 `POST /{id}/recover`。回执和审计随草案详情返回。跨店或跨租户只看到当前授权范围。
-- Maven `verify` 实际通过 87 项，Vue 类型检查和生产构建通过。测试覆盖越权、并发去重、回滚、原结果待核对、一次授权重试、过期和政策失效。Edge 复用已保存的真实 DeepSeek 问答，运营发起并由主管批准，全程没有新模型调用。隔离 MySQL 对账确认待到货单一张、数量 100、可售库存 20、有效提交一条、审计四条。 [浏览器记录](../backend/target/round8-verification/browser-result.json) · [数据库对账](../backend/target/round8-verification/mysql-check.json) · [页面实拍](../backend/target/round8-verification/ui-replenishment-receipt.png)
-- 本地 5173/8083 及独立预览 4184/8084 均核对到新构建。浏览器连到旧实例时在登录前阻断，未发送登录请求。测试库和本地开发库均执行 V8、V9。本地运行实例使用明确标记的可控模式和测试向量，已保存的真实答复依旧标明真实模型。 [版本拦截](../backend/target/round8-verification/stale-instance.json)
+- Maven `verify` 实际通过 87 项，Vue 类型检查和生产构建通过。测试覆盖越权、并发去重、回滚、原结果待核对、一次授权重试、过期和政策失效。Edge 复用已保存的真实 DeepSeek 问答，运营发起并由主管批准，全程没有新模型调用。隔离 MySQL 对账确认待到货单一张、数量 100、可售库存 20、有效提交一条、审计四条。 该轮本机临时产物见原隔离验收记录。
+- 本地 5173/8083 及独立预览 4184/8084 均核对到新构建。浏览器连到旧实例时在登录前阻断，未发送登录请求。测试库和本地开发库均执行 V8、V9。本地运行实例使用明确标记的可控模式和测试向量，已保存的真实答复依旧标明真实模型。 该轮本机临时产物见原隔离验收记录。
 
 ## 第九轮进阶检索
 
 - 本机 Milvus 2.6.27 与 Java SDK 2.6.28 实测 Jieba 分词、BM25 索引和检索。全文与稠密向量使用独立集合，两路按当前范围及发布版本召回，RRF 合并稳定切片 ID。V10 增加已索引标识，管理员可回填既有版本。调试接口及排名仅限知识管理权限。 [Milvus 全文检索](https://blog.milvus.io/docs/v2.6.x/full-text-search.md)
 - 57 条冻结问题全部跑过本机对照。测试和真实模式分别向两个租户合计导入 23 个三页版本，每种模式有 22 个生效版本和 1 个退役版本。真实 `text-embedding-v4` 在 8 条获准样本完成对照，`qwen3-rerank` 将到货核对从第 3 页移到正确第 2 页。DeepSeek 改写补全了优惠券追问。完整真实正样本的 Recall@5 仍待扩大验证，服务默认继续使用 DENSE。 [评估结果及成本口径](eval/README.md)
-- 同一补货对话中的 `bar/skuUnits` 和 `table/skuUnits` 均通过真实模型及 Schema 校验。两轮工具独立取数，均返回 SKU-A 本期 120 件、对照期 240 件。浏览器从历史恢复柱图和表格时没有发起新分析任务。保留证据与白名单校验，新增节点位置和拒绝原因诊断。历史失败节点的原始 JSON 无留存。 [同口径对账](../backend/target/round9-verification/genui-same-evidence.json) · [柱图](../backend/target/round9-verification/genui-bar-restored.png) · [表格](../backend/target/round9-verification/genui-table-restored.png)
+- 同一补货对话中的 `bar/skuUnits` 和 `table/skuUnits` 均通过真实模型及 Schema 校验。两轮工具独立取数，均返回 SKU-A 本期 120 件、对照期 240 件。浏览器从历史恢复柱图和表格时没有发起新分析任务。保留证据与白名单校验，新增节点位置和拒绝原因诊断。历史失败节点的原始 JSON 无留存。 该轮本机临时产物见原隔离验收记录。
 - Maven `verify` 93 项通过，前端生产构建通过。实测跨租户知识库返回 404、退役 PDF 返回 404、普通运营调试返回 403。评估库新增模拟单为零，第八轮原模拟回执仍唯一保留。
 
 ## 第十轮模型治理
 
 - 模型目录支持 DeepSeek、Qwen 及隔离的本地测试模型，租户启用 FIXED、实验 AUTO 或授权 MANUAL。白名单、证据验证和审批事务均沿用已有实现。经一次安全切换后显示实际模型，预算不足、未核验输出和授权变化有明确终态。
 - V11、V12 增加调用台账、三级预算、租户策略及治理授权。同一 Trace ID 关联异步任务、检索、模型、工具、证据、布局、SSE 和后续审批与执行。管理页分开显示供应商和本地测试调用，展示路由候选、费用估算和时间线。 [实际页面](design/model-governance.png) · [时间线](design/model-governance-trace.png)
-- 浏览器实测管理员保存 MANUAL、主管选择高档测试模型得到 SKU-A 20 件、结束后恢复 FIXED。第九轮真实 DeepSeek 柱图和表格成功从历史重放，期间未重新调用模型。 [MANUAL 记录](../backend/target/round10-verification/manual-browser.json) · [历史回放](../backend/target/round10-verification/genui-history-browser.json)
+- 浏览器实测管理员保存 MANUAL、主管选择高档测试模型得到 SKU-A 20 件、结束后恢复 FIXED。第九轮真实 DeepSeek 柱图和表格成功从历史重放，期间未重新调用模型。 该轮本机临时产物见原隔离验收记录。
 - Maven 全部 111 项通过，其中第九轮 93 项继续通过。前端生产构建通过，RAG 冻结集五种策略共 285 次已回归，默认仍为 DENSE。对照试验保留两项失败，评估库未新增模拟补货单。本轮未发起付费模型请求。 [评估记录](eval/MODEL-ROUTING.md)
 
 ## 第十一轮异步知识入库
@@ -137,11 +144,19 @@
 
 ## 发布后修复与复验
 
-- 发布提交后仍有未提交改动：权限行锁与事件出口串行化（`IamAuthority`、会话互斥、`lockShopPermissions`、`lockReferences`）、V15 付费向量批次恢复与人工核对、历史游标、在途资格改为数据库查询，以及架构边界测试。本轮完成这些改动的编译、测试与部署复验。
+- 相对首发提交 `812d5a1`，修复提交补齐 `IamAuthority` 与 SSE 交付的并发授权、V15 付费向量批次恢复与人工核对、历史分页、数据库在途资格查询，以及 `jdeps` 架构边界测试。交接核对基线为 `5764abb`，提交索引见 [交接文档](HANDOVER.md#3-本次任务完成了什么)。
 - 后端 `mvn verify` 在隔离回归库 `bizagent_rag_regression` 通过 124 项；启用 `BIZAGENT_MQ_TEST=true` 后，`KnowledgeRocketMqIntegrationTest` 在真实 Broker、MinIO 与 Milvus 上实际执行 6 项并全部通过，合计 130 项。`LocalIamIntegrationTest` 40 项含新增的交付期撤权、历史游标、主问题与在途单断言；`ArchitectureBoundaryTest` 2 项以 `jdeps` 校验模块只引用 `api` 包。
 - 全新数据卷首次部署实测 82 秒就绪。发现并修复 `mq-topics` 初始化竞态：`mqadmin` 失败同样返回 0，且端口可用不代表 Broker 已完成初始化，首次部署曾丢失 `BizAgentKnowledgeIngest` 主题。现以 Broker 注册和 NameServer 路由可见为完成条件并带重试。修复后重新从空卷部署，两个主题路由均可见，后端零次消费者等待。
 - 冒烟、五条演示与性能复测全部通过：10 份 PDF 异步入库 12.9 秒；概览问答先返回店铺事实、选定 SKU 后建议 100 件、执行后追问转为 `PENDING_REPLENISHMENT`；并发批准的一次响应为 `APPROVED`、另一次为 `EXECUTED`，随后读回同一回执且审计只有 1 条 `EXECUTED`。工作台 P95 64 ms、受理 P95 114 ms、首事件 P95 162 ms、完整单工具问答 P95 807 ms。
 - 发布实例升级至同一构建（标识 `v1.0.0-r13fix`），数据库随启动迁移至 V15。证据位于 `backend/target/round13-resume/`。
+- 2026-12-01 实际读取本机发布入口，返回 `v1.0.0-r13fix`、`CONTROLLED`、`TEST_128` 与 RocketMQ。本次审查重跑 Maven 默认套件，84 项通过，40 项隔离 MySQL 与 6 项 MQ 按开关跳过。前端生产构建通过。GitHub `5764abb` 默认 `push` 流程的 Maven、前端、镜像及同源 MySQL 验证通过，完整基础设施可选步骤跳过。 [CI 运行](https://github.com/YiMingGao688/BizAgent-AI/actions/runs/46567569888)
+- 本次代码审查的四项冻结期修复已在本机验证。SSE 背压回归、历史与提问并发测试、付费核对拒绝测试及独立真实模型 Compose 零额度启动均通过。 [冻结期实测](eval/FINAL-ACCEPTANCE.md#冻结期四项复验2026-12-01)
+
+## V1.0 真实模型最终验收（2026-12-01）
+
+- 华北 2 `qwen-plus` 按自然问题自主调用三项经营工具，两次请求完成七天总览，与隔离 MySQL 的两期汇总和 14 个日金额对账一致。确认 SKU-A 后检索生效政策第 2 页，获得 100 件建议。用户提交和主管并发审批后仅有一张模拟待到货单、一条执行审计，在途复查不再给出数量。
+- 独立真实 DENSE 冻结评估跑完 57 条，Recall@5 96%，MRR@5 0.862，P95 350 ms，越权和退役版本交付为零。全部负样本空结果 4/7，无关空结果 2/4。Qwen 三轮结构化业务证据有效，动态布局在白名单校验处降级。这两项质量限制仍保留。
+- 本轮实际出站 Qwen 6 次，主链 Embedding 3 次，冻结集 Embedding 80 次。按回传用量和公开原价核算 ¥0.0176432。两套临时实例及其卷与 18080 分离，执行后停止容器并保留数据和证据。 [实测记录](eval/FINAL-ACCEPTANCE.md#真实模型最终验收2026-12-01)
 
 ## 本地运行
 
@@ -155,18 +170,13 @@ mvn -f .\backend\pom.xml package
 npm --prefix .\frontend run build
 ```
 
-日常联调使用真实 DeepSeek 和百炼 Embedding。进程凭据使用 `DEEPSEEK_API_KEY` 与 `DASHSCOPE_API_KEY`，区域和工作空间使用 `BIZAGENT_KNOWLEDGE_EMBEDDING_REGION` 与 `BIZAGENT_KNOWLEDGE_EMBEDDING_WORKSPACE`。运行前把变量设为本次获准的实际额度。重启时按剩余额度授权。知识文档使用与当前 MySQL 目录配对的 MinIO 桶和 Milvus 数据库，并用真实模型完成向量入库。
+维护与源码学习使用独立库和可控模型。继续使用与当前 MySQL 目录配对的 MinIO 桶和 Milvus 数据库。
 
 ```powershell
-.\scripts\start-local-dev.ps1 -Mode real -DeepSeekBudget $approvedChatRequests -EmbeddingBudget $approvedEmbeddingRequests
 .\scripts\start-local-dev.ps1 -Mode controlled
 ```
 
-两行启动命令按场景择一执行。可控模式用于测试与离线开发，可加 `-Offline` 停用向量服务。前端默认监听 5173，后端默认监听 8083。用 `-Preview -FrontendPort 4183` 接已有生产构建。启动时直连与经代理分别核对构建版本、构建时间、端口和模型模式。页面显示实际模型及后端端口，额度耗尽会显示模型不可用。
-
-`-RoutingFixtures` 用于隔离库中的两档可控模型对照。真实启动器需要分别提供获准的供应商额度，额外启用 Qwen 时使用 `-QwenBudget` 和 `-QwenRegion`。当前租户管理员可从治理与观测页面操作路由策略，费用面板可以切到本地测试查看对照用量。
-
-真实进阶检索通过 `-SearchStrategy` 选择策略。使用 `HYBRID_RERANK` 时按本轮授权传入 `-RerankBudget`；使用 `REWRITE_HYBRID_RERANK` 时还可单独传入 `-RewriteBudget`。重写和重排额度缺省为零。复现实验的 `-LocalContextRewrite` 仅用于可控模式。
+可加 `-Offline` 停用向量服务。前端默认监听 5173，后端默认监听 8083。用 `-Preview -FrontendPort 4183` 接已有生产构建。启动时直连与经代理分别核对构建版本、构建时间、端口和模型模式。 `-RoutingFixtures` 用于隔离库中的两档可控模型对照。历史真实调用参数及结果单列。 [真实验收](eval/QWEN4-EXPERIMENT.md)
 
 启动器复用项目便携 MySQL 8.4，本机为 `127.0.0.1:33367`。应用可用忽略的本地配置或注入 `BIZAGENT_DB_URL`、`BIZAGENT_DB_USER`、`BIZAGENT_DB_PASSWORD` 与可选的 `BIZAGENT_SEED_PASSWORD`。本地模拟登录信息和数据库测试凭据由既有本机配置管理。数据库回归只允许代码列出的隔离测试库。
 
@@ -178,4 +188,4 @@ npm --prefix .\frontend run build
 
 ## 功能冻结与后续入口
 
-本机部署、撤权、SSE 恢复、五条核心演示和备份恢复的证据见 [最终验收](eval/FINAL-ACCEPTANCE.md)。真实 Qwen 七天分析及补货终链路、真实多供应商降级、真实 UI 布局与外层 HTTPS 证据分别保留待验收。V1.0 冻结功能范围，后续仅进行必要修复、既有功能复测、源码学习及求职准备。
+功能开发已结束。受控版正式放行并完成切换后，项目进入维护与源码学习。历史验收、研究记录和维护范围以版本清单与已知限制为准。 [验收汇总](eval/FINAL-ACCEPTANCE.md) · [已知限制](KNOWN-LIMITATIONS.md) · [源码学习入口](HANDOVER.md#5-推荐源码阅读顺序)

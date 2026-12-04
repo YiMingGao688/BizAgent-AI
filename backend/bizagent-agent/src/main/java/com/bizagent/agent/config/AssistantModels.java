@@ -2,14 +2,17 @@ package com.bizagent.agent.config;
 
 import com.bizagent.agent.dto.AgentAnswer.ModelState;
 import com.bizagent.agent.governance.ModelRate;
+import com.bizagent.agent.harness.ToolProtocolTrace;
 import io.agentscope.core.model.ChatResponse;
 import io.agentscope.core.model.ChatUsage;
 import io.agentscope.core.model.ExecutionConfig;
 import io.agentscope.core.model.GenerateOptions;
 import io.agentscope.core.model.Model;
+import io.agentscope.core.model.transport.HttpTransport;
 import io.agentscope.core.model.transport.HttpTransportConfig;
 import io.agentscope.core.model.transport.JdkHttpTransport;
 import io.agentscope.extensions.model.dashscope.DashScopeChatModel;
+import io.agentscope.extensions.model.dashscope.EndpointType;
 import io.agentscope.extensions.model.openai.OpenAIChatModel;
 import io.agentscope.extensions.model.openai.compat.deepseek.DeepSeekFormatter;
 import org.springframework.context.annotation.Profile;
@@ -29,6 +32,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 @Profile("local & !demo & !prod & !production")
 public final class AssistantModels {
     public static final String FIXTURE = "controlled";
+    private static final String QWEN4_MAX = "qwen4-max";
     private final Map<String, Entry> catalog;
     private final String preferred;
     private final boolean simulated;
@@ -59,7 +63,7 @@ public final class AssistantModels {
         String id = env.getProperty(prefix + ".id", env.getProperty("bizagent.ai.model-id", isDefault ? "" : naturalId));
         if (!isDefault && env.getProperty(prefix + ".id") == null) id = naturalId;
         if (id.isBlank()) id = naturalId;
-        boolean validId = id.matches(key + "-[a-zA-Z0-9._-]{1,70}");
+        boolean validId = validModelId(key, id);
         if (!validId) id = naturalId;
         boolean customPrice = env.containsProperty(prefix + ".price.version") && env.containsProperty(prefix + ".price.input")
                 && env.containsProperty(prefix + ".price.output");
@@ -68,7 +72,10 @@ public final class AssistantModels {
         int seconds = Math.clamp(env.getProperty(prefix + ".timeout-seconds", Integer.class, 40), 1, 40);
         String endpoint = validOrigin(env.getProperty(prefix + ".endpoint", origin), origin);
         boolean known = id.equals(naturalId);
-        boolean enabled = validId && (known || customPrice) && !simulated && env.getProperty(prefix + ".enabled", Boolean.class, cap > 0);
+        // 新模型使用地域工作空间端点及专有计价，缺失时保持不可用。
+        boolean workspaceReady = !QWEN4_MAX.equals(id) || !env.getProperty(prefix + ".workspace", "").isBlank();
+        boolean enabled = validId && (known || customPrice) && workspaceReady && !simulated
+                && env.getProperty(prefix + ".enabled", Boolean.class, cap > 0);
         var capabilities = new Capability(env.getProperty(prefix + ".tools", Boolean.class, true),
                 env.getProperty(prefix + ".structured", Boolean.class, true),
                 env.getProperty(prefix + ".streaming", Boolean.class, "qwen".equals(key)));
@@ -85,8 +92,13 @@ public final class AssistantModels {
                 fallbackKey(env, prefix), env.getProperty(prefix + ".route-approved", Boolean.class, "deepseek".equals(key) && known),
                 env.getProperty(prefix + ".capacity", Integer.class, "qwen".equals(key) ? 2 : 1), price, false);
         Model model = enabled && cap > 0 && endpoint != null ? ("qwen".equals(key)
-                ? dashScope(env, spec) : deepSeek(env, id, endpoint, seconds, capabilities.streaming())) : null;
+                ? dashScope(env, spec, providerTransport()) : deepSeek(env, id, endpoint, seconds, capabilities.streaming())) : null;
         return new Entry(spec, model, new AtomicInteger(cap));
+    }
+
+    /** 百炼 Qwen4-Max 的稳定 ID 使用不同前缀，仅将已确认的完整 ID 加入候选。 */
+    private static boolean validModelId(String key, String id) {
+        return id.matches(key + "-[a-zA-Z0-9._-]{1,70}") || "qwen".equals(key) && QWEN4_MAX.equals(id);
     }
 
     private static String fallbackKey(Environment env, String prefix) {
@@ -115,12 +127,14 @@ public final class AssistantModels {
         };
     }
 
-    /** 百炼密钥仅用于所配置地域的官方原生接口。 */
-    private static Model dashScope(Environment config, Spec spec) {
+    /** 百炼密钥仅用于所配置地域的官方原生接口。Qwen4-Max 采用 SDK 的多模态端点格式。 */
+    static Model dashScope(Environment config, Spec spec, HttpTransport transport) {
         String apiKey = config.getProperty("bizagent.ai.api-key", config.getProperty("DASHSCOPE_API_KEY", ""));
-        if (!spec.modelId().matches("qwen-[a-zA-Z0-9._-]{1,70}") || apiKey.isBlank()) return null;
+        if (!validModelId("qwen", spec.modelId()) || apiKey.isBlank()) return null;
         return DashScopeChatModel.builder()
-                .apiKey(apiKey).modelName(spec.modelId()).baseUrl(spec.endpoint()).httpTransport(providerTransport())
+                .apiKey(apiKey).modelName(spec.modelId()).baseUrl(spec.endpoint())
+                .httpTransport(ToolProtocolTrace.observeDashScope(transport))
+                .endpointType(QWEN4_MAX.equals(spec.modelId()) ? EndpointType.MULTIMODAL : EndpointType.AUTO)
                 .enableSearch(false).enableThinking(false).enableEncrypt(false).stream(spec.capability().streaming())
                 .defaultOptions(providerOptions(spec.timeoutSeconds()).build())
                 .build();

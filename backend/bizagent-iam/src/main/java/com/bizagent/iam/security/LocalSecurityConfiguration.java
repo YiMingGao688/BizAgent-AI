@@ -53,6 +53,7 @@ class LocalSecurityConfiguration {
                                 "/api/business/inventory", "/api/business/inventory/*").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/agent/status", "/api/agent/model-options", "/api/agent/conversations",
                                 "/api/agent/conversations/*/messages", "/api/agent/tasks/*",
+                                "/api/agent/conversations/*/tasks/*/presentation/*",
                                 "/api/agent/tasks/*/events").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/agent/ask", "/api/agent/conversations",
                                 "/api/agent/conversations/*/tasks", "/api/agent/tasks/*/cancel").authenticated()

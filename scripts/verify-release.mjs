@@ -168,9 +168,19 @@ async function smoke() {
     await admin.request('PUT', soloPath, { payload: { ...soloGrant, enabled: true, revision: latest.profile.revision }, expected: 204 })
   }
 
+  const streamChat = (await conversation(ops)).id
+  let sse
+  try {
+    const run = await ask(ops, streamChat, 'SKU-A 还有多少库存？', { reconnect: true })
+    assert.ok(run.events.some(event => event.event === 'tool_completed' && event.tool === 'queryInventory'))
+    sse = { status: run.status, firstEventMs: Math.round(run.firstEventMs), durationMs: Math.round(run.durationMs),
+      events: run.events.map(event => event.event) }
+  } finally {
+    await ops.request('DELETE', pathTo(`/agent/conversations/${streamChat}`), { expected: 204 })
+  }
   await ops.request('POST', '/auth/logout', { expected: 204 })
   await ops.request('GET', dashboard, { expected: 401 })
-  const result = { runtime, dashboard: summary, ingress: { api: true, assets: true, spa: true, errors: true },
+  const result = { runtime, dashboard: summary, ingress: { api: true, assets: true, spa: true, errors: true }, sse,
     denied: { anonymous: 401, password: 401, csrf: 403, crossTenant: 403, crossShop: 403, staleRevision: 409 },
     rbac: { statusRoleShopChanged: true, retainedBorealGrant: true, protectedAdmin: true, disabledSession: 401, logout: true } }
   await save('smoke-' + new URL(origin).port, result)

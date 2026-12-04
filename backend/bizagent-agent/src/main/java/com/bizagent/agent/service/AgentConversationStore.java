@@ -1,6 +1,9 @@
 package com.bizagent.agent.service;
 
 import com.bizagent.agent.dto.AgentAnswer;
+import com.bizagent.agent.dto.AgentUi;
+import com.bizagent.agent.dto.AgentUi.PresentationFormat;
+import com.bizagent.agent.harness.AgentUiBinder;
 import com.bizagent.agent.mcp.SupplierContract;
 import com.bizagent.agent.dto.ConversationViews.Conversation;
 import com.bizagent.agent.dto.ConversationViews.Task;
@@ -27,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.core.type.TypeReference;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -36,6 +40,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /** 在 MySQL 维护会话所有权、消息、任务状态和有限的可重放工具记录。 */
 @Service
@@ -156,6 +161,45 @@ public class AgentConversationStore {
         return new HistoryPage(items, rows.size() > scanned ? offset + scanned : null);
     }
 
+    /**
+     * 将本会话已完成的原答复投影为另一种显示格式。先读取并校验原任务，绑定新布局后在交付门禁中再次核权。
+     * 原答复、时间口径和工具记录保持原值。本操作不创建新任务或产生业务查询。
+     *
+     * @param scope 当前服务端会话、用户及已选店铺
+     * @param conversationId 原任务归属的会话
+     * @param taskId 用于定位服务端快照的原任务标识
+     * @param format 用户显式选择的显示格式
+     * @return 仅供当前页面使用的已核验布局
+     * @throws ResponseStatusException 原任务不可见或没有可转换布局
+     * @throws AccessDeniedException 原快照与范围不符、证据失效或当前授权撤销
+     */
+    public AgentUi presentation(Scope scope, String conversationId, String taskId, PresentationFormat format) {
+        var item = poll(scope, taskId);
+        if (!item.task().conversationId().equals(conversationId)) throw missing();
+        requireDelivery(scope, item);
+        var answer = item.task().result();
+        if (item.task().status() != TaskStatus.SUCCEEDED || answer == null || verifiedFocus(answer) == null) {
+            throw unavailablePresentation();
+        }
+        var owner = scope.owner();
+        var savedScope = answer.path("scope");
+        if (!taskId.equals(answer.path("requestId").asText()) || savedScope.path("tenantId").asLong() != owner.tenantId()
+                || savedScope.path("shopId").asLong() != owner.shopId() || !answer.path("analysisDate").isString()) {
+            throw new AccessDeniedException("Invalid snapshot scope");
+        }
+        var layout = answer.path("ui");
+        if (!layout.isObject()) throw unavailablePresentation();
+        AgentUi projection;
+        try {
+            projection = AgentUiBinder.project(json.treeToValue(layout, AgentUi.class), answer, format);
+        } catch (JacksonException invalid) {
+            throw unavailablePresentation();
+        }
+        if (projection == null) throw unavailablePresentation();
+        // 仅在锁内放行内存布局。普通 HTTP 响应由 Controller 在事务结束后序列化。
+        return authorizedDelivery(scope, item, () -> projection);
+    }
+
     /** 受理时在一个事务中创建任务和用户消息。客户端重发相同问题时返回原任务。 */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     Submission submit(Scope scope, String id, String key, String question, AgentAnswer.ModelState model, String requested) {
@@ -192,14 +236,19 @@ public class AgentConversationStore {
         checkKnowledge(current, item.task().result(), item.task().steps());
     }
 
-    /** 在同一会话及授权行锁内复核后写入一个事件，撤权与发送按该出口顺序生效。 */
-    void deliver(Scope scope, Snapshot item, Runnable write) {
+    /** 会话及数据授权行锁保护单帧的非阻塞写入。出口变为不可写时保留原游标，重试时重新核权。 */
+    boolean deliver(Scope scope, Snapshot item, java.util.function.BooleanSupplier write) {
+        return authorizedDelivery(scope, item, write::getAsBoolean);
+    }
+
+    /** 将当前会话、角色权限和有效知识版本作为同一个放行边界。回调限内存处理或非阻塞整帧写入。 */
+    private <T> T authorizedDelivery(Scope scope, Snapshot item, Supplier<T> release) {
         var sources = deliverySources(item.task().result(), item.task().steps());
         var required = new LinkedHashSet<String>();
         required.add(IamSession.DASHBOARD_READ);
         if (item.inventoryScope()) required.add(BusinessQueries.INVENTORY_READ);
         required.addAll(sources.permissions());
-        scope.recheck().withBoundSession(() -> deliveries.executeWithoutResult(transaction -> {
+        return scope.recheck().withBoundSession(() -> deliveries.execute(transaction -> {
             iam.lockShopPermissions(scope.initial(), required);
             var current = scope.check(item.inventoryScope());
             sources.permissions().forEach(current::requirePermission);
@@ -207,7 +256,7 @@ public class AgentConversationStore {
                 iam.lockShopPermissions(current, Set.of(KnowledgeQueries.MANAGE));
             }
             knowledge.lockReferences(current, sources.citations());
-            write.run();
+            return release.get();
         }));
     }
 
@@ -377,6 +426,11 @@ public class AgentConversationStore {
 
     private ResponseStatusException missing() {
         return new ResponseStatusException(HttpStatus.NOT_FOUND, "未找到当前范围的会话或任务。");
+    }
+
+    /** 没有已核验或可单独切换的图表时，保持原回复及其历史布局。 */
+    private ResponseStatusException unavailablePresentation() {
+        return new ResponseStatusException(HttpStatus.CONFLICT, "该答复没有可单独切换展示的历史图表。");
     }
 
     private ResponseStatusException busyConversation() {

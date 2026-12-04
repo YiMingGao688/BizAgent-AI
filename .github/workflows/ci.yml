@@ -34,10 +34,11 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Maven 编译和自动化测试
         run: mvn -B -ntp -f backend/pom.xml verify
-      - name: 前端类型检查和生产构建
+      - name: 前端测试、类型检查和生产构建
         working-directory: frontend
         run: |
           npm ci
+          npm test
           npm run typecheck
           npm run build
       - name: Docker 构建和同源 MySQL 集成测试

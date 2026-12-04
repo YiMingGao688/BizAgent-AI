@@ -47,6 +47,7 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 /** 管理知识原件、持久化版本发布和按当前授权交付的向量检索。 */
 @Service
@@ -55,6 +56,7 @@ import java.util.concurrent.TimeUnit;
 public class KnowledgeService implements KnowledgeQueries {
     private static final Logger LOG = LoggerFactory.getLogger(KnowledgeService.class);
     private static final TypeReference<List<List<Float>>> BATCH_VECTORS = new TypeReference<>() {};
+    private static final Pattern REVIEW_REFERENCE = Pattern.compile("(?:BILL|TICKET)-[0-9]{8}-[0-9]{4,8}");
     private final KnowledgeMapper mapper;
     private final PdfObjects objects;
     private final EmbeddingVectors embeddings;
@@ -243,7 +245,7 @@ public class KnowledgeService implements KnowledgeQueries {
      * @param scope 当前管理员授权范围
      * @param id 目标文档
      * @param versionId 管理员选择的失败版本
-     * @param providerReference 已核实原调用结束的账单或服务商工单号，普通重试传空
+     * @param providerReference 本地账单或工单核对编号，如 BILL-20261201-0001，普通重试传空
      * @return 重新受理后的文档状态
      * @throws AccessDeniedException 管理权限已经失效
      * @throws ResponseStatusException 文档不存在，或版本不符合重新解析条件
@@ -274,15 +276,13 @@ public class KnowledgeService implements KnowledgeQueries {
         return document(scope, id);
     }
 
-    /** 审计只保存受限的供应商引用编号，不接受凭据、正文或 URL。 */
+    /** 写审计前只接受账单或工单业务前缀、八位日期和数字流水号。 */
     private String validateReviewReference(String reference) {
         if (reference == null) return null;
-        String trimmed = reference.strip();
-        if (!trimmed.matches("[a-zA-Z0-9][a-zA-Z0-9_.:-]{2,79}")
-                || trimmed.regionMatches(true, 0, "sk-", 0, 3)) {
-            throw new InvalidRequestException("请输入有效的账单或服务商工单编号。");
+        if (!REVIEW_REFERENCE.matcher(reference).matches()) {
+            throw new InvalidRequestException("请输入账单或工单核对编号，格式如 BILL-20261201-0001 或 TICKET-20261201-0001。");
         }
-        return trimmed;
+        return reference;
     }
 
     /**

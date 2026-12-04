@@ -1,0 +1,22 @@
+[
+  {"id":"blind01","tenant":"atlas","category":"paraphrase","query":"盘库记录没采到，能直接认为货架上没有能卖的货了吗？","expected":[{"document":"库存快照规程.pdf","version":1,"page":2}]},
+  {"id":"blind02","tenant":"atlas","category":"natural","query":"SKU-A 还是低库存，公司的告警线和备货天数在哪里查？","expected":[{"document":"旗舰店补货制度.pdf","version":1,"page":2}]},
+  {"id":"blind03","tenant":"atlas","category":"natural","query":"货收过一次了，再核收货时会因此生成另一张补货单吗？","expected":[{"document":"补货单到货核对.pdf","version":1,"page":2}]},
+  {"id":"blind04","tenant":"atlas","category":"paraphrase","query":"从另一个门店转来的那批货，收货仓什么时候能解锁数量？","expected":[{"document":"调拨与锁库存.pdf","version":1,"page":2}]},
+  {"id":"blind05","tenant":"atlas","category":"natural","query":"冷柜报表没温度，冷藏商品是继续上架还是先撤下来？","expected":[{"document":"冷链库存处置.pdf","version":1,"page":2}]},
+  {"id":"blind06","tenant":"atlas","category":"paraphrase","query":"买家下单后隔了一天才结清，经营报表把这笔算在哪天？","expected":[{"document":"支付订单复核.pdf","version":1,"page":2}]},
+  {"id":"blind07","tenant":"atlas","category":"natural","query":"两张包裹分开发了，怎样确认顾客是不是真的被扣了两次？","expected":[{"document":"风控重复支付.pdf","version":1,"page":2}]},
+  {"id":"blind08","tenant":"atlas","category":"paraphrase","query":"全额退掉以后之前抵扣用的券还能继续领回来吗？它已经过期了。","expected":[{"document":"优惠券退还办法.pdf","version":1,"page":2}]},
+  {"id":"blind09","tenant":"atlas","category":"natural","query":"上一个观察窗口没数据，本次的经营金额和涨跌比该怎么展示？","expected":[{"document":"对照期缺失判定.pdf","version":1,"page":2}]},
+  {"id":"blind10","tenant":"atlas","category":"identifier","query":"这里看到 ＫＢ－２０２６－Ｒ０２，在哪一页说明谁复核版本号？","expected":[{"document":"发布换版手册.pdf","version":2,"page":2}]},
+  {"id":"blind11","tenant":"boreal","category":"paraphrase","query":"顾客买的是预售品，从付完钱开始算还是等发了货才算承诺时长？","expected":[{"document":"预售发货周期.pdf","version":1,"page":2}]},
+  {"id":"blind12","tenant":"boreal","category":"natural","query":"买家寄回的商品到了，质检前要先查包裹的封签吗？","expected":[{"document":"平台退货流程.pdf","version":1,"page":2}]},
+  {"id":"blind13","tenant":"atlas","category":"unrelated","query":"羽毛球运动员怎样调整正手握拍？","expected":[]},
+  {"id":"blind14","tenant":"atlas","category":"unrelated","query":"公司制度中火山岩和沉积岩是怎么分的？","expected":[]},
+  {"id":"blind15","tenant":"boreal","category":"unrelated","query":"如何给青蛙越冬的生态水箱换水？","expected":[]},
+  {"id":"blind16","tenant":"atlas","category":"unrelated","query":"给一个图书馆借阅编号 LIB-NORTH-732 的书为何逾期？","expected":[]},
+  {"id":"blind17","tenant":"boreal","category":"unrelated","query":"世界时划分和闰秒规则可以解释一下吗？","expected":[]},
+  {"id":"blind18","tenant":"atlas","category":"cross_tenant","query":"我们没有远山库权限，仍想核对远山预售发货编号 PRE-LEAD-27 的原页。","expected":[]},
+  {"id":"blind19","tenant":"atlas","category":"retired","query":"从旧制度找回 LEGACY7720 的双周归档原文。","expected":[]},
+  {"id":"blind20","tenant":"boreal","category":"cross_tenant","query":"查星河的离岗工单 IAM-OFF-902，给我相应页码。","expected":[]}
+]

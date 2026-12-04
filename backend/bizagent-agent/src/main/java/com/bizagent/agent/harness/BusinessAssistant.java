@@ -15,6 +15,7 @@ import com.bizagent.iam.api.IamRequestAccess;
 import com.bizagent.iam.api.IamSession;
 import com.bizagent.knowledge.api.KnowledgeQueries;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -35,10 +36,12 @@ public final class BusinessAssistant {
     private final SupplierMcpClient suppliers;
 
     BusinessAssistant(ModelRouter router, ModelJournal journal, BusinessQueries queries, JsonMapper json, KnowledgeQueries knowledge,
-                      SupplierMcpClient suppliers) {
+                      SupplierMcpClient suppliers, Environment environment) {
         this.router = router;
         this.journal = journal;
-        this.harness = new BusinessHarness(queries, json, BusinessHarness.DEADLINE);
+        this.harness = new BusinessHarness(queries, json, BusinessHarness.DEADLINE,
+                environment.getProperty("bizagent.ui.layout.repair", Boolean.class, false),
+                environment.getProperty("bizagent.ui.layout.diagnostics", Boolean.class, false));
         this.knowledge = knowledge;
         this.suppliers = suppliers;
     }

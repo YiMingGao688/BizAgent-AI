@@ -1,10 +1,24 @@
 package com.bizagent.agent.config;
 
+import io.agentscope.core.message.UserMessage;
+import io.agentscope.core.model.GenerateOptions;
+import io.agentscope.core.model.ToolSchema;
+import io.agentscope.core.model.transport.HttpRequest;
+import io.agentscope.core.model.transport.HttpTransport;
 import io.agentscope.extensions.model.openai.OpenAIChatModel;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.env.MockEnvironment;
+import reactor.core.publisher.Flux;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 /** 用合成配置离线验证真实模型选择开关与本地额度。 */
 class AssistantModelsTest {
@@ -33,6 +47,71 @@ class AssistantModelsTest {
         assertTrue(models.reserveCall());
         assertFalse(models.reserveCall());
         assertEquals("UNAVAILABLE", models.state().mode());
+    }
+
+    @Test
+    void qwen4MaxRequiresWorkspaceSpecificPriceAndAnExplicitPositiveRequestLimit() {
+        var config = new MockEnvironment().withProperty("bizagent.ai.mode", "dashscope")
+                .withProperty("bizagent.ai.model-id", "qwen4-max")
+                .withProperty("bizagent.ai.region", "cn-beijing")
+                .withProperty("bizagent.ai.api-key", "synthetic-config-probe")
+                .withProperty("bizagent.ai.models.qwen.request-limit", "2");
+        assertEquals("UNAVAILABLE", new AssistantModels(config).state().mode());
+
+        qwen4MaxPrice(config);
+        assertEquals("UNAVAILABLE", new AssistantModels(config).state().mode());
+        config.withProperty("bizagent.ai.models.qwen.workspace", "ws-offline-fixture");
+        var models = new AssistantModels(config);
+        assertEquals("qwen4-max", models.state().name());
+        assertEquals(new BigDecimal("10"), models.entry("qwen").spec().price().input());
+        assertEquals(new BigDecimal("30"), models.entry("qwen").spec().price().output());
+        assertTrue(models.reserveCall());
+        assertTrue(models.reserveCall());
+        assertFalse(models.reserveCall());
+        assertEquals("UNAVAILABLE", new AssistantModels(config.withProperty("bizagent.ai.models.qwen.request-limit", "0")).state().mode());
+    }
+
+    @Test
+    void qwen4MaxUsesTheNativeMultimodalPathAndKeepsStreamingToolsAndOutputLimit() {
+        var config = qwen4MaxPrice(new MockEnvironment().withProperty("bizagent.ai.mode", "dashscope")
+                .withProperty("bizagent.ai.models.qwen.id", "qwen4-max")
+                .withProperty("bizagent.ai.region", "cn-beijing").withProperty("bizagent.ai.api-key", "offline-fixture")
+                .withProperty("bizagent.ai.models.qwen.workspace", "ws-offline-fixture")
+                .withProperty("bizagent.ai.models.qwen.request-limit", "1"));
+        var entry = new AssistantModels(config).entry("qwen");
+        var captured = new AtomicReference<HttpRequest>();
+        var transport = mock(HttpTransport.class);
+        when(transport.stream(any())).thenAnswer(call -> {
+            assertNull(captured.getAndSet(call.getArgument(0)));
+            return Flux.empty();
+        });
+        var model = AssistantModels.dashScope(config, entry.spec(), transport);
+        var tool = ToolSchema.builder().name("querySalesStatistics").description("离线经营统计工具")
+                .parameters(Map.of("type", "object", "properties", Map.of())).build();
+        model.stream(List.of(new UserMessage("请分析支付销量")), List.of(tool), GenerateOptions.builder().build())
+                .then().block(Duration.ofSeconds(6));
+        var wire = captured.get();
+        assertNotNull(wire);
+        assertEquals("https://ws-offline-fixture.cn-beijing.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation",
+                wire.getUrl());
+        assertTrue(wire.getHeaders().keySet().stream().anyMatch("X-DashScope-SSE"::equalsIgnoreCase));
+        var body = new JsonMapper().readTree(wire.getBody());
+        assertEquals("qwen4-max", body.path("model").asString());
+        assertTrue(body.path("input").path("messages").get(0).path("content").isArray());
+        var params = body.path("parameters");
+        assertEquals("querySalesStatistics", params.path("tools").get(0).path("function").path("name").asString());
+        assertTrue(params.path("enable_thinking").isBoolean());
+        assertFalse(params.path("enable_thinking").asBoolean());
+        assertEquals(1024, params.path("max_tokens").asInt());
+        assertTrue(params.path("response_format").isMissingNode());
+        verify(transport, times(1)).stream(any());
+    }
+
+    /** 使用隔离候选的独立定价配置，不复用 qwen-plus 基线。 */
+    private MockEnvironment qwen4MaxPrice(MockEnvironment config) {
+        return config.withProperty("bizagent.ai.models.qwen.price.version", "qwen4-max-cn-20261202")
+                .withProperty("bizagent.ai.models.qwen.price.input", "10")
+                .withProperty("bizagent.ai.models.qwen.price.output", "30");
     }
 
     @Test

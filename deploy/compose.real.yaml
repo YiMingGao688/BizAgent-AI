@@ -1,0 +1,31 @@
+# 叠加在 compose.yaml 和 compose.full.yaml 之后，使用独立项目、私有环境文件和端口。
+name: bizagent-real-core
+
+services:
+  backend:
+    # 供应商次数限制属于当前进程。重启前由操作者核对剩余额度。
+    restart: "no"
+    environment:
+      BIZAGENT_AI_MODE: dashscope
+      BIZAGENT_AI_MODEL_ID: qwen-plus
+      BIZAGENT_AI_REGION: ${BIZAGENT_REAL_REGION:-cn-beijing}
+      BIZAGENT_AI_MODELS_QWEN_WORKSPACE: ${BIZAGENT_REAL_WORKSPACE:-}
+      BIZAGENT_AI_MODELS_QWEN_REQUEST_LIMIT: ${BIZAGENT_REAL_QWEN_REQUEST_LIMIT:-0}
+      BIZAGENT_KNOWLEDGE_EMBEDDING_MODE: qwen
+      BIZAGENT_KNOWLEDGE_EMBEDDING_REGION: ${BIZAGENT_REAL_REGION:-cn-beijing}
+      BIZAGENT_KNOWLEDGE_EMBEDDING_WORKSPACE: ${BIZAGENT_REAL_WORKSPACE:-}
+      BIZAGENT_KNOWLEDGE_EMBEDDING_REQUEST_LIMIT: ${BIZAGENT_REAL_EMBEDDING_REQUEST_LIMIT:-0}
+      DASHSCOPE_API_KEY: ${BIZAGENT_REAL_DASHSCOPE_API_KEY:-}
+
+# 即使误用同一个项目名前缀，真实配置也不会挂载演示版存储卷。
+volumes:
+  mysql-data:
+    name: ${COMPOSE_PROJECT_NAME}_real_mysql-data
+  documents:
+    name: ${COMPOSE_PROJECT_NAME}_real_documents
+  vectors:
+    name: ${COMPOSE_PROJECT_NAME}_real_vectors
+  broker-data:
+    name: ${COMPOSE_PROJECT_NAME}_real_broker-data
+  traces:
+    name: ${COMPOSE_PROJECT_NAME}_real_traces

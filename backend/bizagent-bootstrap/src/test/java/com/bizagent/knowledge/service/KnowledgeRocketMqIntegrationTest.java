@@ -256,17 +256,27 @@ class KnowledgeRocketMqIntegrationTest {
             var path = "/documents/" + doc + "/versions/" + id + "/retry" + SCOPE;
             assertTrue(stopped.path("paidReviewRequired").asBoolean());
             assertEquals(409, write(admin, path, Map.of()).statusCode());
-            assertEquals(400, write(admin, path, Map.of("providerReference", "invalid reference")).statusCode());
-            assertEquals(403, write(operator, path, Map.of("providerReference", "BILL-TEST-2026")).statusCode());
+            // 旧格式接受部分不带 sk- 前缀的凭据。所有反例均为生成的测试值。
+            for (String sensitive : List.of("sk-" + "a1".repeat(16), "a7".repeat(24), "f8".repeat(32),
+                    "service_" + "Ab9".repeat(12), "fixtureA.fixtureB.fixtureC", "BILL-" + "c9".repeat(24),
+                    "TICKET-20261201-" + "1".repeat(36), "123456", "invalid reference")) {
+                var rejected = write(admin, path, Map.of("providerReference", sensitive));
+                assertEquals(400, rejected.statusCode());
+                assertFalse(new String(rejected.body(), StandardCharsets.UTF_8).contains(sensitive));
+            }
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM kb_paid_retry_review WHERE version_id=?", Integer.class, id));
+            assertEquals(1, attempts(id));
+            String reference = "BILL-20261201-0001";
+            assertEquals(403, write(operator, path, Map.of("providerReference", reference)).statusCode());
             doCallRealMethod().when(embeddings).encode(anyList(), eq(false), any(), any());
-            read(write(admin, path, Map.of("providerReference", "BILL-TEST-2026")), 202);
+            read(write(admin, path, Map.of("providerReference", reference)), 202);
             var finished = await(admin, doc, v -> v.path("status").asText().equals("READY"));
             assertEquals(2, finished.path("attempts").asInt());
             assertEquals(1, jdbc.queryForObject("""
                     SELECT COUNT(*) FROM kb_paid_retry_review r JOIN sys_user u ON u.id=r.reviewer_id
                     WHERE r.version_id=? AND r.previous_trace_id=? AND r.retry_trace_id=?
-                      AND r.provider_reference='BILL-TEST-2026' AND u.username='atlas.admin'
-                    """, Integer.class, id, stopped.path("traceId").asText(), finished.path("traceId").asText()));
+                      AND r.provider_reference=? AND u.username='atlas.admin'
+                    """, Integer.class, id, stopped.path("traceId").asText(), finished.path("traceId").asText(), reference));
         }
     }
 

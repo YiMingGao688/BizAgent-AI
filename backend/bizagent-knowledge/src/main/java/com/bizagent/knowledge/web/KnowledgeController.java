@@ -155,7 +155,7 @@ class KnowledgeController {
     record Create(String name, boolean adminOnly) {}
     /** @param adminOnly 要应用到知识库的角色范围 */
     record Audience(boolean adminOnly) {}
-    /** @param providerReference 已确认原请求结束的账单或服务商工单号，普通重试为空 */
+    /** @param providerReference 原请求核对记录的账单或工单业务编号，普通重试为空 */
     record Retry(String providerReference) {}
     /** @param query 本次自然语言检索文本
      *  @param topK 最多返回的有效片段数

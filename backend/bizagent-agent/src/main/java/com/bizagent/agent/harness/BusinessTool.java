@@ -97,8 +97,10 @@ record BusinessTool(Kind kind, BusinessTurn turn, BusinessQueries queries,
             var started = Instant.now();
             AssistantFailure.Reason rejected = null;
             try (var trace = AiTraceScope.bind(turn.trace())) {
+                turn.protocol().adapterEntry(kind, param.getToolUseBlock());
                 var access = turn.admit(kind, param);
                 var args = arguments(param);
+                turn.protocol().businessEntry(kind, param.getToolUseBlock().getId());
                 Data data = read(access, args);
                 var evidence = turn.record(kind, args, data);
                 return ToolResultBlock.text(appJson.writeValueAsString(evidence));
@@ -126,10 +128,12 @@ record BusinessTool(Kind kind, BusinessTurn turn, BusinessQueries queries,
     private Mono<ToolResultBlock> supplier(ToolCallParam param) {
         return Mono.defer(() -> {
             var started = Instant.now();
+            turn.protocol().adapterEntry(kind, param.getToolUseBlock());
             return Mono.fromCallable(() -> turn.admit(kind, param))
                     .flatMap(access -> {
                         var args = arguments(param);
                         var shop = access.requireShop(kind.permission, turn.scope().tenantId(), turn.scope().shopId());
+                        turn.protocol().businessEntry(kind, param.getToolUseBlock().getId());
                         return turn.suppliers().query(shop, (String) args.get("sku"))
                                 .publishOn(Schedulers.boundedElastic()).map(result -> {
                                     var fact = turn.record(kind, args, new Supplier(result.quote()));
@@ -152,11 +156,14 @@ record BusinessTool(Kind kind, BusinessTurn turn, BusinessQueries queries,
     private Map<String, Object> arguments(ToolCallParam param) {
         var call = param.getToolUseBlock();
         if (call == null || call.hasMalformedArguments()) {
-            throw turn.reject(AssistantFailure.Reason.REJECTED_TOOL);
+            turn.protocol().args(kind, call == null ? null : call.getId(), "$",
+                    call == null ? "MISSING_TOOL_BLOCK" : "SDK_MARKED_MALFORMED");
+            throw turn.rejectTool("APP_ARGUMENTS");
         }
         String raw = JsonUtils.resolveToolCallArgsJson(call);
         if (raw == null || raw.length() > (kind == Kind.KNOWLEDGE ? 3000 : 512)) {
-            throw turn.reject(AssistantFailure.Reason.REJECTED_TOOL);
+            turn.protocol().args(kind, call.getId(), "$", raw == null ? "ABSENT_JSON" : "ARGUMENT_LENGTH_LIMIT");
+            throw turn.rejectTool("APP_ARGUMENTS");
         }
         try {
             var node = SDK_JSON.readTree(raw);
@@ -172,7 +179,8 @@ record BusinessTool(Kind kind, BusinessTurn turn, BusinessQueries queries,
                             return Map.of("query", value, "topK", count.intValue());
                         }
                     }
-                    throw turn.reject(AssistantFailure.Reason.REJECTED_TOOL);
+                    turn.protocol().rejectedShape(kind, call.getId(), node);
+                    throw turn.rejectTool("APP_ARGUMENTS");
                 }
                 boolean singleSku = kind == Kind.INVENTORY || kind == Kind.SUPPLIER;
                 var input = node.path(singleSku ? "sku" : "days");
@@ -191,10 +199,13 @@ record BusinessTool(Kind kind, BusinessTurn turn, BusinessQueries queries,
                     }
                 }
             }
+            turn.protocol().rejectedShape(kind, call.getId(), node);
         } catch (com.fasterxml.jackson.core.JsonProcessingException invalid) {
-            throw turn.reject(AssistantFailure.Reason.REJECTED_TOOL);
+            if (turn.protocol().enabled()) {
+                turn.protocol().invalidJson(kind, call.getId(), invalid.getOriginalMessage());
+            }
         }
-        throw turn.reject(AssistantFailure.Reason.REJECTED_TOOL);
+        throw turn.rejectTool("APP_ARGUMENTS");
     }
 
     /** 统计统一使用工作台基准日，库存沿用业务 API 的七日风险口径。 */

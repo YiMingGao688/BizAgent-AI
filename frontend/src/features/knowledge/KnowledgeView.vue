@@ -187,7 +187,7 @@ async function perform() {
     } else if (action.value === 'review' && doc) {
       const latest = doc.versions[0]
       if (!latest?.paidReviewRequired) return
-      await http.post(retryPath(doc.id, latest.id), { providerReference: name.value.trim() }, { headers, params })
+      await http.post(retryPath(doc.id, latest.id), { providerReference: name.value }, { headers, params })
     } else if (file.value && selection) {
       const body = new FormData()
       body.append('file', file.value)
@@ -477,8 +477,10 @@ onBeforeUnmount(() => {
         <p v-else-if="action === 'delete'">删除后，「{{ current?.name }}」会从搜索结果与历史引用中撤销。</p>
         <template v-else-if="action === 'review'">
           <p>请先确认原请求已结束，并获准为未保存的批次重新调用。</p>
-          <label for="kb-provider-reference">账单或服务商工单编号</label>
-          <input id="kb-provider-reference" v-model="name" minlength="3" maxlength="80" required autocomplete="off" />
+          <label for="kb-provider-reference">账单或工单核对编号</label>
+          <input id="kb-provider-reference" v-model="name" pattern="(?:BILL|TICKET)-[0-9]{8}-[0-9]{4,8}"
+                 placeholder="BILL-20261201-0001" title="使用 BILL 或 TICKET、八位日期与 4 至 8 位数字流水号"
+                 required autocomplete="off" />
         </template>
         <template v-else>
           <label for="kb-file">文本型 PDF，最多 10 MiB、30 页</label>

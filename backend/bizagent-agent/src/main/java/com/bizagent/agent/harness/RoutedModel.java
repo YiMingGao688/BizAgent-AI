@@ -54,8 +54,7 @@ final class RoutedModel implements Model {
         return Flux.defer(() -> {
             var first = selected.get();
             // 估算 SDK 消息、工具 Schema 和协议包络。用量落库时以供应商的实际 Token 为准。
-            int input = JsonUtils.getJsonCodec().toJson(messages).getBytes(StandardCharsets.UTF_8).length
-                    + JsonUtils.getJsonCodec().toJson(schemas).getBytes(StandardCharsets.UTF_8).length + 2048;
+            int input = inputBound(messages, schemas);
             var emitted = new AtomicBoolean();
             return send(first, messages, schemas, options, input).doOnNext(reply -> emitted.set(true))
                     .onErrorResume(failure -> {
@@ -69,6 +68,18 @@ final class RoutedModel implements Model {
                         return Flux.error(terminal(failure, problem));
                     });
         });
+    }
+
+    /** 复用已选模型、用量计量和供应商上限。纯布局修复禁止传工具或通过模型切换重新发送。 */
+    Flux<ChatResponse> streamLayoutRepair(List<Msg> messages, GenerateOptions options) {
+        List<ToolSchema> none = List.of();
+        return send(selected.get(), messages, none, options, inputBound(messages, none));
+    }
+
+    /** 保守预留消息、工具参数及协议包络。 */
+    private int inputBound(List<Msg> messages, List<ToolSchema> schemas) {
+        return JsonUtils.getJsonCodec().toJson(messages).getBytes(StandardCharsets.UTF_8).length
+                + JsonUtils.getJsonCodec().toJson(schemas).getBytes(StandardCharsets.UTF_8).length + 2048;
     }
 
     /** 每次真实出站同时满足预算、部署授权请求数和当前认证。失败不由 SDK 再次发送。 */

@@ -51,6 +51,7 @@ final class BusinessTurn {
     private final SupplierMcpClient suppliers;
     private final AiTelemetry telemetry;
     private final AiTelemetry.Context trace;
+    private final ToolProtocolTrace protocol;
     private final Map<String, BusinessTool.Kind> approved;
     private final Map<String, Evidence> facts = new LinkedHashMap<>();
     private final AtomicReference<AssistantFailure> failure = new AtomicReference<>();
@@ -58,6 +59,7 @@ final class BusinessTurn {
     private final AtomicInteger toolAttempts = new AtomicInteger();
     private final AtomicInteger admitted = new AtomicInteger();
     private final AtomicInteger modelCalls = new AtomicInteger();
+    private final AtomicBoolean layoutRepair = new AtomicBoolean();
     private final AtomicBoolean rewriteAvailable = new AtomicBoolean(true);
     private final Map<String, Integer> toolInvocations = new HashMap<>();
 
@@ -85,6 +87,7 @@ final class BusinessTurn {
         this.suppliers = suppliers;
         this.telemetry = telemetry;
         this.trace = AiTraceScope.current();
+        this.protocol = ToolProtocolTrace.forTask(requestId);
         var shop = initial.requireShop(IamSession.DASHBOARD_READ, null, null);
         this.userId = initial.userId();
         this.scope = new Scope(shop.tenantId(), initial.tenant().name(), shop.id(), shop.name());
@@ -100,6 +103,7 @@ final class BusinessTurn {
 
     String requestId() { return requestId; }
     AiTelemetry.Context trace() { return trace; }
+    ToolProtocolTrace protocol() { return protocol; }
     void stage(String stage, String label, Instant started, String state, String reason) {
         if (telemetry != null) telemetry.stage(trace, stage, label, started, state, reason);
     }
@@ -114,6 +118,14 @@ final class BusinessTurn {
     }
     Map<String, BusinessTool.Kind> approved() { return approved; }
     int modelCalls() { return modelCalls.get(); }
+
+    /** 工具轮次结束后的可选纯布局请求，延续本轮模型次数上限并重新读取授权。 */
+    boolean admitLayoutRepair() {
+        requireCurrent();
+        if (modelCalls.get() >= TOOL_LIMIT + 1 || !layoutRepair.compareAndSet(false, true)) return false;
+        modelCalls.incrementAndGet();
+        return true;
+    }
 
     RuntimeContext context() {
         return RuntimeContext.builder().userId(subject).sessionId(requestId).put(BusinessTurn.class, this).build();
@@ -150,14 +162,14 @@ final class BusinessTurn {
     void verifySchemas(List<ToolSchema> schemas) {
         requireCurrent();
         if (schemas == null || schemas.size() != approved.size()) {
-            throw reject(Reason.REJECTED_TOOL);
+            throw rejectTool("SCHEMA_COUNT");
         }
         var seen = new java.util.HashSet<String>();
         for (var schema : schemas) {
             var kind = approved.get(schema.getName());
             if (kind == null || !seen.add(schema.getName()) || !Boolean.TRUE.equals(schema.getStrict())
                     || !kind.parameters().equals(schema.getParameters())) {
-                throw reject(Reason.REJECTED_TOOL);
+                throw rejectTool("SCHEMA_MEMBER_OR_STRICTNESS");
             }
         }
         if (modelCalls.incrementAndGet() > TOOL_LIMIT + 1) {
@@ -168,6 +180,7 @@ final class BusinessTurn {
     /** SDK 开始事件和真正函数入口分别计数，异常路径也不能放开调用额度。 */
     void observe(AgentEvent event) {
         if (event instanceof ToolCallStartEvent start) {
+            protocol.start(start.getToolCallName(), start.getToolCallId());
             checkTool(start.getToolCallName());
             if (toolAttempts.incrementAndGet() > TOOL_LIMIT) {
                 throw reject(Reason.TOOL_LIMIT);
@@ -177,9 +190,10 @@ final class BusinessTurn {
             toolInvocations.put(start.getToolCallId(), invocation);
             progress.accept(new ToolStep(invocation, start.getToolCallName(), false));
         } else if (event instanceof ToolResultEndEvent result) {
+            protocol.sdkResult(result.getToolCallName(), result.getToolCallId(), result.getState());
             // SDK 可在应用调度前拒绝参数，失败终态无需公开报文。
             if (result.getState() != ToolResultState.SUCCESS) {
-                throw reject(Reason.REJECTED_TOOL);
+                throw rejectTool("SDK_RESULT_NON_SUCCESS");
             }
             checkTool(result.getToolCallName());
             Integer invocation = toolInvocations.remove(result.getToolCallId());
@@ -193,7 +207,7 @@ final class BusinessTurn {
     void checkTool(String name) {
         checkOpen();
         if (name == null || !approved.containsKey(name)) {
-            throw reject(Reason.REJECTED_TOOL);
+            throw rejectTool("TOOL_NOT_APPROVED");
         }
     }
 
@@ -202,7 +216,7 @@ final class BusinessTurn {
         if (context == null || context.get(BusinessTurn.class) != this || !subject.equals(context.getUserId())
                 || !requestId.equals(context.getSessionId()) || param.getToolUseBlock() == null
                 || !kind.name.equals(param.getToolUseBlock().getName())) {
-            throw reject(Reason.REJECTED_TOOL);
+            throw rejectTool("INVOCATION_CONTEXT_OR_NAME");
         }
         checkTool(kind.name);
         if (admitted.incrementAndGet() > TOOL_LIMIT) {
@@ -238,8 +252,14 @@ final class BusinessTurn {
 
     void verifyCatalog(Set<String> names) {
         if (!approved.keySet().equals(names)) {
-            throw reject(Reason.REJECTED_TOOL);
+            throw rejectTool("TOOLKIT_CATALOG");
         }
+    }
+
+    /** 站点只用于旁路取证，终态仍保留先发生的同一原因。 */
+    AssistantFailure rejectTool(String site) {
+        protocol.branch(site);
+        return reject(Reason.REJECTED_TOOL);
     }
 
     AssistantFailure reject(Reason reason) {

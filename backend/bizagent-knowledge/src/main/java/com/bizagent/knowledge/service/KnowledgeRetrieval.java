@@ -21,6 +21,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -39,6 +40,8 @@ import static com.bizagent.knowledge.api.KnowledgeQueries.MANAGE;
 @Profile("local & !demo & !prod & !production")
 public final class KnowledgeRetrieval {
     private static final int RRF_K = 60;
+    private static final float REAL_DENSE_MIN = 0.35f;
+    private static final float WEAK_DENSE_UPPER = 0.40f;
     private static final Pattern IDENTITIES = Pattern.compile("[a-zA-Z0-9][a-zA-Z0-9_.-]*");
     private static final Pattern PERIODS = Pattern.compile("[零〇一二两三四五六七八九十百]+(?:个工作日|个自然日|天|周|个月|月|日|年)|(?:本|上|下|今|昨|明|前)(?:天|周|月|年)");
     private final KnowledgeMapper mapper;
@@ -52,6 +55,7 @@ public final class KnowledgeRetrieval {
     private final float keywordMin;
     private final float rerankMin;
     private final String rewriteMode;
+    private final boolean denseEvidence;
 
     KnowledgeRetrieval(KnowledgeMapper mapper, EmbeddingVectors embeddings, MilvusVectors vectors,
                        KnowledgeReranker reranker, ObjectProvider<KnowledgeQueryRewriter> rewriter, Environment environment) {
@@ -66,6 +70,7 @@ public final class KnowledgeRetrieval {
         keywordMin = Math.clamp(environment.getProperty("bizagent.knowledge.search.keyword-min", Float.class, 3f), 0.01f, 50f);
         rerankMin = Math.clamp(environment.getProperty("bizagent.knowledge.rerank.min-score", Float.class, 0.55f), 0f, 1f);
         rewriteMode = environment.getProperty("bizagent.knowledge.rewrite.mode", "off");
+        denseEvidence = environment.getProperty("bizagent.knowledge.search.dense-evidence", Boolean.class, true);
     }
 
     /** 单路及多路策略均可在管理页面独立实测。 */
@@ -136,8 +141,15 @@ public final class KnowledgeRetrieval {
             }
             run.timing("rerank", phase);
         }
+        boolean filter = strategy == Strategy.DENSE && denseEvidence && EmbeddingVectors.QWEN.equals(embeddings.space());
+        var relevance = filter ? filterDense(run, question, selected, limit) : new DenseFilter(selected, List.of(), Set.of());
         var current = scope.current(debug);
-        var finalHits = run.visible(selected, current).stream().limit(limit).toList();
+        var finalHits = run.visible(relevance.candidates(), current).stream().limit(limit).toList();
+        // 佐证和编号 coverage 都在最后一次 IAM/生效版本快照复核。被退役的关键词证据不能放行弱结果。
+        if (filter && !deliverable(run, current, relevance, finalHits)) {
+            finalHits = List.of();
+            run.notices.add("DENSE_EVIDENCE_INSUFFICIENT");
+        }
         var result = new Search(finalHits.isEmpty() ? (recall.available() ? Status.EMPTY : Status.UNAVAILABLE) : Status.MATCHED,
                 strategy.dense() ? embeddings.space() : null, finalHits.stream().map(Candidate::reference).toList(),
                 strategy.name(), List.copyOf(run.notices));
@@ -150,6 +162,70 @@ public final class KnowledgeRetrieval {
         return new Debug(result, question, rewritten, denseRanks, keywordRanks, fusedRanks, rerankRanks,
                 Map.copyOf(run.latency), List.copyOf(run.usage));
     }
+
+    /** 强语义候选保留原次序。明确编号只能由同轮已授权正文证明，弱召回才走本地 BM25。 */
+    private DenseFilter filterDense(Run run, String question, List<Candidate> candidates, int limit) {
+        if (candidates.isEmpty()) return new DenseFilter(List.of(), List.of(), Set.of());
+        long start = System.nanoTime();
+        var visible = run.visible(candidates);
+        var codes = DenseRelevance.identifiers(question);
+        try {
+            if (!codes.isEmpty()) {
+                var matching = visible.stream().filter(item -> !Collections.disjoint(codes,
+                        DenseRelevance.identifiers(item.hit().content()))).toList();
+                return new DenseFilter(matching, List.of(), codes);
+            }
+            if (visible.isEmpty() || visible.getFirst().score() >= WEAK_DENSE_UPPER) {
+                return new DenseFilter(visible, List.of(), Set.of());
+            }
+            return new DenseFilter(visible, keywordProofs(run, question, limit), Set.of());
+        } finally {
+            run.timing("denseEvidence", start);
+        }
+    }
+
+    /** 支持弱结果的关键词版本必须仍生效，并属于拟交付的稠密文档版本。 */
+    private boolean deliverable(Run run, IamSession current, DenseFilter relevance, List<Candidate> hits) {
+        if (!relevance.identifiers().isEmpty()) {
+            return DenseRelevance.allIdentifiersSupported(relevance.identifiers(),
+                    hits.stream().map(item -> item.hit().content()).toList());
+        }
+        if (hits.isEmpty() || hits.getFirst().score() >= WEAK_DENSE_UPPER) return true;
+        if (relevance.proofs().isEmpty()) return false;
+        var versions = hits.stream().map(item -> item.hit().versionId()).collect(Collectors.toSet());
+        return run.visible(relevance.proofs(), current).stream().anyMatch(proof -> versions.contains(proof.hit().versionId()));
+    }
+
+    /** 同空间、同权限的少量 BM25 候选只用于证明相关性。使用 MySQL 正文，不把关键词切片加进答案。 */
+    private List<Candidate> keywordProofs(Run run, String question, int limit) {
+        try {
+            var actor = run.scope.current(run.debug);
+            var denseVersions = Set.copyOf(mapper.activeVersions(run.scope.tenant(), manager(actor), embeddings.space(), run.library));
+            var indexed = mapper.keywordVersions(run.scope.tenant(), manager(actor), run.library).stream()
+                    .filter(denseVersions::contains).toList();
+            if (indexed.isEmpty()) {
+                run.notices.add("KEYWORD_INDEX_PENDING");
+                return List.of();
+            }
+            var matches = vectors.keywords(run.scope.tenant(), indexed, question, limit);
+            var authorized = resolve(run, matches, indexed, Float.MIN_NORMAL, "KEYWORD");
+            if (authorized.isEmpty()) return List.of();
+            var inputs = new ArrayList<String>();
+            inputs.add(question);
+            authorized.forEach(hit -> inputs.add(hit.hit().content()));
+            var tokens = vectors.keywordTokens(inputs);
+            var terms = DenseRelevance.meaningfulTerms(tokens.getFirst());
+            return java.util.stream.IntStream.range(0, authorized.size())
+                    .filter(i -> !Collections.disjoint(terms, DenseRelevance.meaningfulTerms(tokens.get(i + 1))))
+                    .mapToObj(authorized::get).toList();
+        } catch (KnowledgeUnavailable unavailable) {
+            run.notices.add(unavailable.getMessage());
+            return List.of();
+        }
+    }
+
+    /** 候选和相关性佐证都有单独的交付复核，关键词不改变 DENSE 的来源或分数。 */
+    private record DenseFilter(List<Candidate> candidates, List<Candidate> proofs, Set<String> identifiers) {}
 
     /** 初次缺证据或短追问缺独立确认时才补充。两个通道首位一致的短问无需另付费改写。 */
     private static boolean needsRewrite(String question, RewriteContext context, Recall recall, int limit) {
@@ -179,7 +255,7 @@ public final class KnowledgeRetrieval {
                     actor = run.scope.current(run.debug);
                     allowed = mapper.activeVersions(run.scope.tenant(), manager(actor), space, run.library);
                     var matches = vectors.search(space, run.scope.tenant(), allowed, encoded, candidates);
-                    dense = resolve(run, matches, allowed, EmbeddingVectors.TEST.equals(space) ? 0.38f : 0.35f, "DENSE");
+                    dense = resolve(run, matches, allowed, EmbeddingVectors.TEST.equals(space) ? 0.38f : REAL_DENSE_MIN, "DENSE");
                 }
                 available = true;
             } catch (KnowledgeUnavailable unavailable) {

@@ -18,8 +18,8 @@ const route = useRoute()
 const router = useRouter()
 const {
   auth, scope, scopeKey, blocked, model, displayModel, modelOptions, selectedModel, modelReady, conversations, turns, pending, chosen, selectedTitle,
-  error, question, canSend, loading, loadingList, submitting, stopping, link, olderTurns, moreConversations, paging,
-  select, loadHistory, fetchList, fetchModel, newConversation, editConversation, send, stop, reconnect,
+  error, question, canSend, loading, loadingList, submitting, presenting, stopping, link, olderTurns, moreConversations, paging,
+  select, loadHistory, fetchList, fetchModel, newConversation, editConversation, send, stop, reconnect, present,
 } = useAssistantWorkspace()
 const collapsed = ref(false)
 const historyCollapsed = ref(window.matchMedia('(max-width: 820px)').matches)
@@ -224,7 +224,7 @@ watch([chosen, turns], async ([id, rows], [previousId, previousRows]) => {
               </div>
             </div>
             <div v-else class="chat-thread" aria-live="polite">
-              <button v-if="olderTurns" class="show-earlier" type="button" :disabled="paging" @click="loadHistory(true)">
+              <button v-if="olderTurns" class="show-earlier" type="button" :disabled="paging || submitting" @click="loadHistory(true)">
                 {{ paging ? '读取中…' : '加载更早消息' }}
               </button>
               <article v-for="turn in turns" :key="turn.id" class="chat-turn">
@@ -243,7 +243,8 @@ watch([chosen, turns], async ([id, rows], [previousId, previousRows]) => {
                         </li>
                       </ul>
                     </div>
-                    <SchemaRenderer v-if="turn.result" :answer="turn.result" :latest="turn.id === turns.at(-1)?.id">
+                    <SchemaRenderer v-if="turn.result" :answer="turn.result" :latest="turn.id === turns.at(-1)?.id"
+                      :presenting="presenting" @present="present(turn.id, $event)">
                       <p v-if="turn.result.status === 'ANSWER'" class="response-meta">
                         {{ turn.result.scope.shopName }} · 统计基准日 {{ turn.result.analysisDate }} · {{ modelName(turn.result.model) }}
                       </p>

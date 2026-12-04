@@ -1,0 +1,6 @@
+[
+  {"id":"overview","conversation":"overview","question":"帮我分析最近七天的店铺经营情况。","focus":"OVERVIEW","minimumComponents":["kpi","line"],"check":"同时展示同一窗口经营指标、日走势和销量下降依据"},
+  {"id":"bars","conversation":"period-switch","question":"请用柱状图比较最近七天和对照期的支付销量。","focus":"UNITS","minimumComponents":["bar"],"check":"两期 840 和 1,000 件，图表单位为件"},
+  {"id":"table","conversation":"period-switch","question":"把上一条两期销量改成表格，统计周期和业务数据保持一致。","controlledQuestion":"把上一条结果换成表格，统计周期和业务数据保持一致。","focus":"UNITS","minimumComponents":["table"],"check":"同会话由柱状图变为表格，保留两期时间、件数及差值"},
+  {"id":"replenishment","conversation":"replenishment","question":"根据企业补货制度，分析 SKU-A 的库存并给出补货建议，附上企业知识引用。","focus":"REPLENISHMENT","minimumComponents":["advice","citations"],"check":"可售 20 件、七日销量 120 件、覆盖 1.17 天、建议 100 件，引用生效规则第 2 页"}
+]

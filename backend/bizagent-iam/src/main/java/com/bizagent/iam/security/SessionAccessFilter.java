@@ -112,10 +112,10 @@ final class SessionAccessFilter extends OncePerRequestFilter {
             }
 
             @Override
-            public void withBoundSession(Runnable delivery) {
+            public <T> T withBoundSession(java.util.function.Supplier<T> delivery) {
                 synchronized (mutex) {
                     verifySession(session, sessionId, selection);
-                    delivery.run();
+                    return delivery.get();
                 }
             }
         };

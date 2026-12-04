@@ -1,6 +1,7 @@
 package com.bizagent.agent.harness;
 
 import com.bizagent.agent.dto.AgentAnswer;
+import com.bizagent.agent.dto.AgentUi;
 import com.bizagent.agent.dto.AgentAnswer.Contribution;
 import com.bizagent.agent.dto.AgentAnswer.Evidence;
 import com.bizagent.agent.dto.AgentAnswer.Focus;
@@ -19,17 +20,13 @@ import com.bizagent.iam.api.IamSession;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.core.JacksonException;
-import tools.jackson.core.StreamReadFeature;
-import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Locale;
-import java.util.Set;
 
 import static com.bizagent.agent.harness.BusinessTool.Kind.*;
 import static com.bizagent.business.api.query.BusinessQueries.SIMULATED_ANALYSIS_DATE;
@@ -37,58 +34,38 @@ import static com.bizagent.business.api.query.BusinessQueries.SIMULATED_ANALYSIS
 /** 模型选择焦点、证据和布局。可交付的摘要、数据及引用由应用从本轮事实构造。 */
 final class AgentResultDecoder {
     private static final Logger LOG = LoggerFactory.getLogger(AgentResultDecoder.class);
-    private static final JsonMapper STRICT = JsonMapper.builder()
-            .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
-            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-            .build();
-
     private final AgentUiBinder uiBinder = new AgentUiBinder();
     private final BusinessQueries business;
+    private final boolean layoutDiagnostics;
 
-    AgentResultDecoder(BusinessQueries business) {
+    AgentResultDecoder(BusinessQueries business, boolean layoutDiagnostics) {
         this.business = business;
+        this.layoutDiagnostics = layoutDiagnostics;
     }
 
-    AgentAnswer decode(BusinessTurn turn, String text, ModelState model) {
-        if (text == null || text.length() > 8192) {
-            throw invalid(turn, "RESULT_LENGTH");
-        }
-        JsonNode tree;
+    /** 业务答复独立核验，只有通过证据及授权后才绑定可选布局。 */
+    Decoded decode(BusinessTurn turn, String text, ModelState model) {
+        BusinessAnswerContract.Proposal proposal;
+        AgentAnswer businessAnswer;
         try {
-            tree = STRICT.readTree(text);
-        } catch (JacksonException malformed) {
-            throw invalid(turn, "INVALID_JSON");
+            proposal = BusinessAnswerContract.read(text);
+            businessAnswer = verifyBusiness(turn, proposal, model);
+        } catch (BusinessAnswerContract.Rejected rejected) {
+            throw invalid(turn, rejected);
         }
-        if (tree == null || !tree.isObject() || tree.size() != (tree.has("ui") ? 3 : 2) || !tree.path("focus").isString()
-                || !tree.path("evidence").isArray() || tree.path("evidence").size() > BusinessTurn.TOOL_LIMIT) {
-            throw invalid(turn, "RESULT_FIELDS");
-        }
-        Focus focus;
-        try {
-            focus = Focus.valueOf(tree.get("focus").asString());
-        } catch (IllegalArgumentException unknownFocus) {
-            throw invalid(turn, "UNKNOWN_FOCUS");
-        }
-        Set<String> required = switch (focus) {
-            case AMOUNT, UNITS -> Set.of(STATISTICS.name);
-            case INVENTORY, COVERAGE -> Set.of(INVENTORY.name);
-            case TREND -> Set.of(TREND.name);
-            case CONTRIBUTION -> Set.of(CONTRIBUTION.name);
-            case OVERVIEW -> Set.of(STATISTICS.name, TREND.name, CONTRIBUTION.name);
-            case KNOWLEDGE -> Set.of(BusinessTool.Kind.KNOWLEDGE.name);
-            case BUSINESS_KNOWLEDGE -> Set.of(STATISTICS.name, BusinessTool.Kind.KNOWLEDGE.name);
-            case REPLENISHMENT -> Set.of(STATISTICS.name, INVENTORY.name, CONTRIBUTION.name, BusinessTool.Kind.KNOWLEDGE.name);
-            case SUPPLIER -> Set.of(SUPPLIER.name);
-            case SUPPLY_RISK -> Set.of(INVENTORY.name, CONTRIBUTION.name, KNOWLEDGE.name, SUPPLIER.name);
-            case CLARIFY, UNSUPPORTED -> Set.of();
-        };
-        Set<String> optional = switch (focus) {
-            case OVERVIEW -> Set.of(KNOWLEDGE.name);
-            case REPLENISHMENT -> Set.of(TREND.name);
-            default -> Set.of();
-        };
-        var selected = bindEvidence(turn, tree.get("evidence"), required, optional);
-        if (focus == Focus.OVERVIEW || focus == Focus.REPLENISHMENT) requireConsistentPeriod(turn, focus, selected);
+        turn.requireCurrent();
+        if (businessAnswer.status() != Status.ANSWER) return new Decoded(businessAnswer, null);
+        var started = java.time.Instant.now();
+        var layout = uiBinder.bind(proposal.layout(), businessAnswer.evidence(), businessAnswer.advice());
+        reportLayout(turn, "BIND", started, proposal.layout(), layout.issue());
+        return new Decoded(withLayout(businessAnswer, layout.ui()), layout.issue());
+    }
+
+    /** 业务摘要、计算和证据绑定都以本轮工具结果为准，布局不参与判定。 */
+    private AgentAnswer verifyBusiness(BusinessTurn turn, BusinessAnswerContract.Proposal proposal, ModelState model) {
+        Focus focus = proposal.focus();
+        var selected = bindEvidence(turn, proposal);
+        if (focus == Focus.OVERVIEW || focus == Focus.REPLENISHMENT) requireConsistentPeriod(proposal, selected);
         Status status = switch (focus) {
             case CLARIFY -> Status.CLARIFY;
             case UNSUPPORTED -> Status.UNSUPPORTED;
@@ -112,41 +89,70 @@ final class AgentResultDecoder {
             case REPLENISHMENT -> inventory(Focus.COVERAGE, (Inventory) selected.get(INVENTORY.name).data())
                     + knowledgeSummary(selected) + advice.message();
             case SUPPLIER -> supplierSummary(((Supplier) selected.get(SUPPLIER.name).data()).supplier());
-            case SUPPLY_RISK -> supplyRisk(turn, selected);
+            case SUPPLY_RISK -> supplyRisk(turn, proposal, selected);
         };
-        var plan = tree.get("ui");
-        var uiStarted = java.time.Instant.now();
-        var layout = status == Status.ANSWER ? uiBinder.bind(plan, selected.values(), advice) : null;
-        if (layout != null) {
-            turn.stage("GENERATIVE_UI", "BIND", uiStarted, layout.issue() == null ? "OK" : "DEGRADED",
-                    layout.issue() == null ? null : "UI_SCHEMA_REJECTED");
-        }
-        if (layout != null && layout.issue() != null) {
-            LOG.info("经营答复布局回退 requestId={} reason={}", turn.requestId(), layout.issue());
-        }
         return new AgentAnswer(turn.requestId(), status, summary, model, turn.scope(), "SIMULATED_DB",
-                SIMULATED_ANALYSIS_DATE, List.copyOf(selected.values()), turn.executions(), advice, focus,
-                layout == null ? null : layout.ui());
+                SIMULATED_ANALYSIS_DATE, List.copyOf(selected.values()), turn.executions(), advice, focus, null);
     }
 
+    /** 只接受模型重新提议的布局对象。原业务事实、工具记录、权限和补货结论全部沿用。 */
+    AgentAnswer repairLayout(BusinessTurn turn, AgentAnswer original, String text, java.time.Instant started) {
+        JsonNode plan;
+        try {
+            plan = BusinessAnswerContract.STRICT_JSON.readTree(text);
+        } catch (JacksonException malformed) {
+            reportLayout(turn, "REPAIR", started, null, "UI_REPAIR_INVALID_JSON at ui");
+            return original;
+        }
+        var layout = uiBinder.bind(plan, original.evidence(), original.advice());
+        reportLayout(turn, "REPAIR", started, plan, layout.issue());
+        return layout.ui() == null ? original : withLayout(original, layout.ui());
+    }
+
+    /** 用绑定通过的布局装饰已核验答复，其他字段从原答复逐项沿用。 */
+    private AgentAnswer withLayout(AgentAnswer original, AgentUi layout) {
+        return new AgentAnswer(original.requestId(), original.status(), original.summary(), original.model(),
+                original.scope(), original.dataSource(), original.analysisDate(), original.evidence(),
+                original.executions(), original.advice(), original.focus(), layout);
+    }
+
+    /** 关联 Trace 使用现有用量账本。诊断只在隔离配置下记录环绕错误的脱敏形状。 */
+    private void reportLayout(BusinessTurn turn, String stage, java.time.Instant started, JsonNode plan, String issue) {
+        String reason = issue == null ? null : issue.split(" ", 2)[0];
+        turn.stage("GENERATIVE_UI", stage, started, issue == null ? "OK" : "DEGRADED", reason);
+        if (layoutDiagnostics) {
+            LOG.info("布局诊断 requestId={} phase={} result={} shape={}", turn.requestId(), stage,
+                    issue == null ? "OK" : issue,
+                    BusinessAnswerContract.STRICT_JSON.writeValueAsString(AgentUiBinder.diagnosticShape(plan, 0)));
+        } else if (issue != null) {
+            LOG.info("布局未通过 requestId={} phase={} reason={}", turn.requestId(), stage, issue);
+        }
+    }
+
+    /** @param answer 已验证的原始业务答复
+     *  @param layoutIssue 布局校验的固定代码及 JSON 位置，空表示成功或不需要布局
+     */
+    record Decoded(AgentAnswer answer, String layoutIssue) {}
+
     /** 核心证据缺省只绑定唯一结果，附加证据须显式引用同轮允许的工具结果。 */
-    private Map<String, Evidence> bindEvidence(BusinessTurn turn, JsonNode references, Set<String> required,
-                                               Set<String> optional) {
+    private Map<String, Evidence> bindEvidence(BusinessTurn turn, BusinessAnswerContract.Proposal proposal) {
+        var rule = BusinessAnswerContract.rule(proposal.focus());
         var observed = turn.evidence();
         var selected = new LinkedHashMap<String, Evidence>();
-        for (var value : references) {
+        for (int index = 0; index < proposal.references().size(); index++) {
+            var value = proposal.references().get(index);
             var fact = value.isString() ? observed.get(value.asString()) : null;
-            if (fact == null || !required.contains(fact.tool()) && !optional.contains(fact.tool())
+            if (fact == null || !rule.required().contains(fact.tool()) && !rule.optional().contains(fact.tool())
                     || selected.putIfAbsent(fact.tool(), fact) != null) {
-                throw invalid(turn, "EVIDENCE_REFERENCE");
+                throw BusinessAnswerContract.reject("EVIDENCE_REFERENCE", "$.evidence[" + index + "]", proposal);
             }
         }
-        for (String tool : required.stream().sorted().toList()) {
+        for (String tool : rule.required().stream().sorted().toList()) {
             if (selected.containsKey(tool)) continue;
             var candidates = observed.values().stream().filter(fact -> tool.equals(fact.tool())).limit(2).toList();
             if (candidates.size() != 1) {
                 LOG.debug("经营答复证据选择 requestId={} tool={} candidates={}", turn.requestId(), tool, candidates.size());
-                throw invalid(turn, "EVIDENCE_MISSING_OR_AMBIGUOUS");
+                throw BusinessAnswerContract.reject("EVIDENCE_MISSING_OR_AMBIGUOUS", "$.evidence", proposal);
             }
             selected.put(tool, candidates.getFirst());
         }
@@ -154,14 +160,14 @@ final class AgentResultDecoder {
     }
 
     /** 店铺概览要求全店贡献榜。组合视图中统计、逐日趋势和贡献使用同一分析窗口。 */
-    private void requireConsistentPeriod(BusinessTurn turn, Focus focus, Map<String, Evidence> selected) {
+    private void requireConsistentPeriod(BusinessAnswerContract.Proposal proposal, Map<String, Evidence> selected) {
         var window = selected.get(STATISTICS.name).arguments().get("days");
         var contributions = selected.get(CONTRIBUTION.name).arguments();
         var trend = selected.get(TREND.name);
         if (!window.equals(contributions.get("days"))
                 || trend != null && !window.equals(trend.arguments().get("days"))
-                || focus == Focus.OVERVIEW && contributions.containsKey("sku")) {
-            throw invalid(turn, "EVIDENCE_PERIOD");
+                || proposal.focus() == Focus.OVERVIEW && contributions.containsKey("sku")) {
+            throw BusinessAnswerContract.reject("EVIDENCE_PERIOD", "$.evidence", proposal);
         }
     }
 
@@ -200,7 +206,7 @@ final class AgentResultDecoder {
     }
 
     /** 只用当轮同 SKU 的七日支付数据、生效制度和校验后的模拟交期预测断货风险。 */
-    private String supplyRisk(BusinessTurn turn, Map<String, Evidence> selected) {
+    private String supplyRisk(BusinessTurn turn, BusinessAnswerContract.Proposal proposal, Map<String, Evidence> selected) {
         var inventory = (Inventory) selected.get(INVENTORY.name).data();
         var stock = inventory.inventory();
         var salesFact = selected.get(CONTRIBUTION.name);
@@ -209,7 +215,7 @@ final class AgentResultDecoder {
         if (!stock.sku().equals(quote.sku()) || !stock.sku().equals(salesFact.arguments().get("sku"))
                 || !Integer.valueOf(7).equals(salesFact.arguments().get("days"))
                 || !SIMULATED_ANALYSIS_DATE.equals(sales.summary().analysisDate())) {
-            throw invalid(turn, "SUPPLY_EVIDENCE_SCOPE");
+            throw BusinessAnswerContract.reject("SUPPLY_EVIDENCE_SCOPE", "$.evidence", proposal);
         }
         String summary = inventory(Focus.COVERAGE, inventory) + knowledgeSummary(selected) + supplierSummary(quote);
         boolean verifiedSales = stock.paidUnits() != null && stock.paidUnits() > 0 && sales.summary().current() != null
@@ -304,9 +310,11 @@ final class AgentResultDecoder {
 
     private String signed(long value) { return value > 0 ? "+" + value : Long.toString(value); }
 
-    /** 只记录可分类的协议错误，模型正文及伪造的引用不会进入日志。 */
-    private AssistantFailure invalid(BusinessTurn turn, String reason) {
-        LOG.info("经营答复拒绝 requestId={} check={}", turn.requestId(), reason);
+    /** 只记录固定诊断字段和脱敏焦点。完整答复、证据值及嵌套字段不进入日志。 */
+    private AssistantFailure invalid(BusinessTurn turn, BusinessAnswerContract.Rejected rejected) {
+        LOG.info("经营答复拒绝 requestId={} check={} schema={} path={} focus={} layoutVersion={}",
+                turn.requestId(), rejected.getMessage(), BusinessAnswerContract.VERSION, rejected.path(),
+                rejected.focus(), rejected.layoutVersion());
         return turn.reject(AssistantFailure.Reason.INVALID_RESULT);
     }
 }

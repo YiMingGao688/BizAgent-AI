@@ -8,11 +8,23 @@ import com.bizagent.common.telemetry.AiTelemetry;
 import com.bizagent.iam.api.IamAuthority;
 import com.bizagent.knowledge.api.KnowledgeQueries;
 import com.zaxxer.hikari.HikariDataSource;
+import jakarta.servlet.Filter;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.ServletOutputStream;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
+import jakarta.servlet.WriteListener;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletResponseWrapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Bean;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpStatus;
@@ -22,12 +34,14 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import javax.sql.DataSource;
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -41,6 +55,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -103,6 +118,9 @@ class LocalIamIntegrationTest {
 
     @Autowired
     private AiTelemetry telemetry;
+
+    @Autowired
+    private SlowSseOutput slowSseOutput;
 
     @MockitoSpyBean
     private BusinessAssistant assistant;
@@ -734,6 +752,160 @@ class LocalIamIntegrationTest {
     }
 
     @Test
+    void explicitPresentationRoundTripKeepsTheOriginalPaidUnitsAndUsesNoModel() throws Exception {
+        try (var owner = loggedIn("atlas.ops")) {
+            var client = owner.client();
+            var conversation = createConversation(client);
+            try {
+                String first = submit(client, conversation, "请用柱状图比较最近七天和对照期的支付销量。");
+                assertEquals("completed", eventNames(events(client, first, 0)).getLast());
+                var original = task(client, first).path("result");
+                var units = evidence(original, "querySalesStatistics").path("statistics");
+                assertEquals(840, units.path("current").path("units").asInt());
+                assertEquals(1000, units.path("previous").path("units").asInt());
+                assertEquals("2026-11-20", units.path("currentRange").path("start").asString());
+                Integer usage = jdbc.queryForObject("SELECT COUNT(*) FROM ai_model_usage", Integer.class);
+
+                var tablePath = presentationPath(conversation, first, "TABLE");
+                var tableResponse = get(client, tablePath + atlasRange());
+                assertTrue(tableResponse.headers().firstValue("Cache-Control").orElseThrow().contains("no-store"));
+                var table = read(tableResponse, 200);
+                var projected = table.path("nodes").get(1);
+                assertEquals("table", projected.path("type").asString());
+                assertEquals("periodUnits", projected.path("view").asString());
+                assertEquals(original.path("ui").path("nodes").get(1).path("dataRef"), projected.path("dataRef"));
+                assertEquals(original.path("ui"), read(get(client,
+                        presentationPath(conversation, first, "BAR") + atlasRange()), 200));
+                assertEquals(original, task(client, first).path("result"));
+                assertEquals(1, read(get(client, conversation + "/messages" + atlasRange()), 200).size());
+                assertEquals(usage, jdbc.queryForObject("SELECT COUNT(*) FROM ai_model_usage", Integer.class));
+                verify(assistant, times(1)).runTask(any(), any(), anyString(), anyString(), any(), any(), any());
+                assertEquals(400, get(client, tablePath + atlasRange() + "&days=14").statusCode());
+                assertEquals(400, get(client, tablePath + atlasRange() + "&dataRef=forged").statusCode());
+                assertEquals(400, get(client, tablePath + atlasRange() + "&shopId=12").statusCode());
+
+                String newer = submit(client, conversation, "按最近14天重新查询两期支付销量并用表格展示。");
+                assertEquals("completed", eventNames(events(client, newer, 0)).getLast());
+                var fresh = task(client, newer).path("result");
+                assertEquals(14, fresh.path("executions").get(0).path("arguments").path("days").asInt());
+                assertNotEquals(original.path("executions").get(0).path("evidenceRef"),
+                        fresh.path("executions").get(0).path("evidenceRef"));
+                assertEquals("2026-11-13", evidence(fresh, "querySalesStatistics").path("statistics")
+                        .path("currentRange").path("start").asString());
+                assertEquals(original, task(client, first).path("result"));
+            } finally {
+                mutation(client, conversation + atlasRange(), "DELETE", null);
+            }
+        }
+    }
+
+    @Test
+    void explicitPresentationRejectsWrongOwnerConversationShopAndRevokedScope() throws Exception {
+        try (var owner = loggedIn("shared.ops"); var teammate = loggedIn("atlas.ops");
+             var other = loggedIn("boreal.ops"); var anonymous = browser()) {
+            var client = owner.client();
+            var conversation = createConversation(client);
+            var unrelated = createConversation(client);
+            try {
+                String id = submit(client, conversation, "请用柱状图比较最近七天和对照期的支付销量。");
+                assertEquals("completed", eventNames(events(client, id, 0)).getLast());
+                String path = presentationPath(conversation, id, "TABLE");
+                assertEquals(200, get(client, path + atlasRange()).statusCode());
+                assertEquals(401, get(anonymous.client(), path + atlasRange()).statusCode());
+                assertEquals(404, get(client, presentationPath(unrelated, id, "TABLE") + atlasRange()).statusCode());
+                assertEquals(404, get(teammate.client(), path + atlasRange()).statusCode());
+                assertEquals(404, get(other.client(), path + "?tenantId=2&shopId=21").statusCode());
+                assertEquals(200, selectScope(client, 1, 12L, csrf(client)).statusCode());
+                assertEquals(403, get(client, path + atlasRange()).statusCode());
+                assertEquals(404, get(client, path + "?tenantId=1&shopId=12").statusCode());
+                assertEquals(200, selectScope(client, 1, 11L, csrf(client)).statusCode());
+
+                // 只撤销原分析依赖的库存权限，保留经营读取权限，验证持久快照也不会放行。
+                Long permission = jdbc.queryForObject("SELECT id FROM sys_permission WHERE code='inventory:read'", Long.class);
+                assertEquals(1, jdbc.update("DELETE FROM sys_role_permission WHERE role_id=11 AND permission_id=?", permission));
+                try {
+                    assertEquals(403, get(client, path + atlasRange()).statusCode());
+                } finally {
+                    jdbc.update("INSERT INTO sys_role_permission(role_id,permission_id) VALUES (11,?)", permission);
+                }
+
+                // 仅在本测试库中篡改原布局绑定。即使请求格式合法，也不能接受无实际执行记录的引用。
+                jdbc.update("UPDATE agent_message SET body=JSON_SET(body,'$.ui.nodes[1].dataRef',?) WHERE task_id=? AND role='ASSISTANT'",
+                        id + "-99", id);
+                assertEquals(403, get(client, path + atlasRange()).statusCode());
+            } finally {
+                mutation(client, unrelated + atlasRange(), "DELETE", null);
+                mutation(client, conversation + atlasRange(), "DELETE", null);
+            }
+        }
+    }
+
+    @Test
+    void explicitPresentationRechecksRetiredKnowledgeAtTheFinalDeliveryBoundary() throws Exception {
+        var checking = new CountDownLatch(1);
+        var retired = new CountDownLatch(1);
+        var armed = new AtomicBoolean();
+        long library = 49001L;
+        long document = 49002L;
+        long version = 49003L;
+        String chunk = version + "-1";
+        String excerpt = "模拟制度规定库存覆盖少于三天时复核。";
+        jdbc.update("INSERT INTO kb_library(id,tenant_id,name) VALUES(?,1,'展示复核测试')", library);
+        jdbc.update("INSERT INTO kb_document(id,tenant_id,library_id,name) VALUES(?,1,?,'展示复核.pdf')", document, library);
+        jdbc.update("""
+                INSERT INTO kb_version(id,document_id,version_no,object_key,checksum,status,vector_space,page_count,chunk_count)
+                VALUES(?,?,1,'integration/presentation-retirement.pdf',REPEAT('a',64),'READY','TEST_128',1,1)
+                """, version, document);
+        jdbc.update("UPDATE kb_document SET active_version_id=? WHERE id=?", version, document);
+        jdbc.update("INSERT INTO kb_chunk(id,version_id,page_no,content) VALUES(?,?,1,?)", chunk, version, excerpt);
+        var hit = new KnowledgeQueries.Reference(chunk, library, document, version, "展示复核.pdf",
+                1, 1, excerpt, 0.9f, null);
+        doReturn(new KnowledgeQueries.Search(KnowledgeQueries.Status.MATCHED, "TEST_128", List.of(hit)))
+                .when(knowledge).searchWithContext(any(), any(), anyString(), anyInt(), isNull(), any());
+        doAnswer(call -> {
+            java.util.Collection<String> references = call.getArgument(1);
+            if (armed.get() && references.contains(chunk)) {
+                checking.countDown();
+                assertTrue(retired.await(8, TimeUnit.SECONDS));
+            }
+            return call.callRealMethod();
+        }).when(AopTestUtils.<KnowledgeQueries>getUltimateTargetObject(knowledge)).lockReferences(any(), anyCollection());
+
+        try (var owner = loggedIn("atlas.ops")) {
+            var client = owner.client();
+            var conversation = createConversation(client);
+            try {
+                String id = submit(client, conversation, "请分析最近七天经营概况，结合库存制度提供补货建议。");
+                assertEquals("completed", eventNames(events(client, id, 0)).getLast());
+                var result = task(client, id).path("result");
+                assertEquals(chunk, evidence(result, "searchKnowledge").path("knowledge").path("references").get(0)
+                        .path("chunkId").asString());
+                String path = presentationPath(conversation, id, "BAR") + atlasRange();
+                assertEquals(200, get(client, path).statusCode());
+                armed.set(true);
+                var switching = client.sendAsync(request(path).GET().build(), HttpResponse.BodyHandlers.ofString());
+                assertTrue(checking.await(8, TimeUnit.SECONDS));
+                assertEquals(1, jdbc.update("UPDATE kb_version SET status='RETIRED' WHERE id=?", version));
+                retired.countDown();
+                var rejected = switching.get(8, TimeUnit.SECONDS);
+                assertEquals(403, rejected.statusCode());
+                assertFalse(rejected.body().contains(excerpt));
+                assertEquals(0, read(get(client, conversation + "/messages" + atlasRange()), 200).size());
+            } finally {
+                retired.countDown();
+                mutation(client, conversation + atlasRange(), "DELETE", null);
+            }
+        } finally {
+            retired.countDown();
+            jdbc.update("UPDATE kb_document SET active_version_id=NULL WHERE id=?", document);
+            jdbc.update("DELETE FROM kb_chunk WHERE id=?", chunk);
+            jdbc.update("DELETE FROM kb_version WHERE id=?", version);
+            jdbc.update("DELETE FROM kb_document WHERE id=?", document);
+            jdbc.update("DELETE FROM kb_library WHERE id=?", library);
+        }
+    }
+
+    @Test
     void assistantHistoryChecksOwnershipAndRemovesMemoryWhenToolPermissionIsLost() throws Exception {
         try (var owner = loggedIn("atlas.ops"); var teammate = loggedIn("atlas.supervisor");
              var otherTenant = loggedIn("boreal.ops"); var anonymous = browser()) {
@@ -931,6 +1103,88 @@ class LocalIamIntegrationTest {
             } finally {
                 writeEvent.countDown();
             }
+        }
+    }
+
+    @Test
+    void slowStreamsLeaveConnectionsForDashboardRevocationAndApproval() throws Exception {
+        policyFixture();
+        var pool = (HikariDataSource) dataSource;
+        int capacity = pool.getMaximumPoolSize();
+        long user = jdbc.queryForObject("SELECT id FROM sys_user WHERE username='shared.ops'", Long.class);
+        var observers = new ArrayList<Browser>();
+        var streams = new ArrayList<CompletableFuture<HttpResponse<String>>>();
+        String draft = null;
+        String approvalConversation = null;
+        String watched = null;
+        CompletableFuture<Integer> revoke = null;
+        CompletableFuture<HttpResponse<String>> approve = null;
+        try (var owner = loggedIn("atlas.ops"); var chief = loggedIn("atlas.supervisor"); var other = loggedIn("boreal.ops")) {
+            approvalConversation = createConversation(owner.client());
+            draft = replenishmentPreview(owner.client(), approvalConversation).path("id").asString();
+            String approval = EXECUTION + '/' + draft;
+            int revision = read(executionPost(owner.client(), approval + "/submit", Map.of("clientKey", UUID.randomUUID().toString())), 200)
+                    .path("revision").asInt();
+            var approvalRequest = executionRequest(chief.client(), approval + "/decision", decision(revision, true));
+
+            for (int i = 0; i < capacity; i++) observers.add(loggedIn("shared.ops"));
+            var observer = observers.getFirst().client();
+            watched = createConversation(observer);
+            String id = submit(observer, watched, "SKU-A 有多少库存？");
+            assertEquals("completed", eventNames(events(observer, id, 0)).getLast());
+            String eventsPath = taskPath(id) + "/events" + atlasRange();
+            var gate = slowSseOutput.pause(capacity);
+            boolean responsive;
+            CompletableFuture<HttpResponse<String>> dashboard;
+            try {
+                for (var browser : observers) {
+                    var request = request(eventsPath).header(SlowSseOutput.HEADER, gate.id()).GET().build();
+                    streams.add(browser.client().sendAsync(request, HttpResponse.BodyHandlers.ofString()));
+                }
+                assertTrue(gate.waiting().await(5, TimeUnit.SECONDS), "所有独立会话均应抵达慢输出边界");
+                int active = pool.getHikariPoolMXBean().getActiveConnections();
+                long started = System.nanoTime();
+                dashboard = other.client().sendAsync(request("/api/dashboard?tenantId=2&shopId=21").GET().build(), HttpResponse.BodyHandlers.ofString());
+                revoke = CompletableFuture.supplyAsync(() -> jdbc.update(
+                        "DELETE FROM sys_user_shop WHERE user_id=? AND tenant_id=1 AND shop_id=11", user));
+                approve = chief.client().sendAsync(approvalRequest, HttpResponse.BodyHandlers.ofString());
+                try {
+                    CompletableFuture.allOf(dashboard, revoke, approve).get(1500, TimeUnit.MILLISECONDS);
+                    responsive = true;
+                } catch (TimeoutException blocked) {
+                    responsive = false;
+                }
+                System.out.printf("SSE backpressure: held=%d/%d dashboard=%s revoke=%s approval=%s elapsedMs=%d%n",
+                        active, capacity, dashboard.isDone(), revoke.isDone(), approve.isDone(),
+                        TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started));
+            } finally {
+                gate.release().countDown();
+            }
+            assertEquals(200, dashboard.get(8, TimeUnit.SECONDS).statusCode());
+            assertEquals(1, revoke.get(8, TimeUnit.SECONDS));
+            assertEquals("EXECUTED", read(approve.get(8, TimeUnit.SECONDS), 200).path("state").asString());
+            assertTrue(responsive, "工作台、撤权与审批应在释放慢输出之前完成");
+            for (var result : streams) {
+                var data = result.get(8, TimeUnit.SECONDS);
+                assertEquals(200, data.statusCode());
+                assertTrue(data.body().startsWith(":connected"), "应先建立订阅，再模拟事件写入背压");
+                assertTrue(eventNames(data.body()).stream().allMatch("access_changed"::equals),
+                        "撤权时仍在等待可写的事件不得进入响应");
+            }
+            assertEquals(403, get(observer, eventsPath).statusCode());
+            assertEquals(1, orders(draft));
+        } finally {
+            if (revoke != null) {
+                revoke.get(8, TimeUnit.SECONDS);
+                jdbc.update("INSERT IGNORE INTO sys_user_shop(user_id,tenant_id,shop_id) VALUES(?,1,11)", user);
+            }
+            if (approve != null) approve.get(8, TimeUnit.SECONDS);
+            cleanupDraft(draft);
+            for (String conversation : new String[]{watched, approvalConversation}) {
+                if (conversation != null) jdbc.update("DELETE FROM agent_conversation WHERE id=?",
+                        conversation.substring(conversation.lastIndexOf('/') + 1));
+            }
+            for (var browser : observers) browser.close();
         }
     }
 
@@ -1289,13 +1543,17 @@ class LocalIamIntegrationTest {
 
     private java.util.concurrent.CompletableFuture<HttpResponse<String>> executionAsync(HttpClient client, String path,
                                                                                       Map<String, Object> fields) throws Exception {
+        return client.sendAsync(executionRequest(client, path, fields), HttpResponse.BodyHandlers.ofString());
+    }
+
+    /** 提前取得审批用的 CSRF，避免把慢输出期间的额外读取计为审批耗时。 */
+    private HttpRequest executionRequest(HttpClient client, String path, Map<String, Object> fields) throws Exception {
         var payload = new java.util.HashMap<>(fields);
         payload.put("tenantId", 1);
         payload.put("shopId", 11);
         var token = csrf(client);
-        return client.sendAsync(request(path).header("Content-Type", "application/json").header(token.header(), token.value())
-                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(payload))).build(),
-                HttpResponse.BodyHandlers.ofString());
+        return request(path).header("Content-Type", "application/json").header(token.header(), token.value())
+                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(payload))).build();
     }
 
     private Map<String, Object> decision(int revision, boolean approve) {
@@ -1339,6 +1597,11 @@ class LocalIamIntegrationTest {
     }
 
     private String taskPath(String id) { return "/api/agent/tasks/" + id; }
+
+    /** 读取同一原任务的白名单展示形式，不发送历史引用或业务参数。 */
+    private String presentationPath(String conversation, String task, String format) {
+        return conversation + "/tasks/" + task + "/presentation/" + format;
+    }
 
     private String atlasRange() { return "?tenantId=1&shopId=11"; }
 
@@ -1466,6 +1729,79 @@ class LocalIamIntegrationTest {
 
     private record Csrf(String header, String value) {}
     private record Scope(long tenantId, Long shopId) {}
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class SlowSseConfiguration {
+        @Bean SlowSseOutput slowSseOutput() { return new SlowSseOutput(); }
+    }
+
+    /** 仅在测试 Servlet 出口模拟背压。阻塞输出停在事务内的写入处，非阻塞输出报告暂不可写。 */
+    static final class SlowSseOutput implements Filter {
+        static final String HEADER = "X-Test-Slow-Sse";
+        private volatile Gate gate;
+
+        Gate pause(int sockets) {
+            return gate = new Gate(UUID.randomUUID().toString(), new CountDownLatch(sockets), new CountDownLatch(1));
+        }
+
+        @Override
+        public void doFilter(ServletRequest req, ServletResponse res, FilterChain chain) throws IOException, ServletException {
+            var active = gate;
+            if (active == null || !active.id().equals(((HttpServletRequest) req).getHeader(HEADER))) {
+                chain.doFilter(req, res);
+                return;
+            }
+            chain.doFilter(req, new HttpServletResponseWrapper((HttpServletResponse) res) {
+                private ServletOutputStream output;
+
+                @Override
+                public ServletOutputStream getOutputStream() throws IOException {
+                    if (output == null) output = wrap(super.getOutputStream(), active);
+                    return output;
+                }
+            });
+        }
+
+        private ServletOutputStream wrap(ServletOutputStream delegate, Gate active) {
+            var seen = new AtomicBoolean();
+            return new ServletOutputStream() {
+                private boolean headersFlushed;
+
+                private void holdBlockingWrite() throws IOException {
+                    if (active.release().getCount() == 0 || !TransactionSynchronizationManager.isActualTransactionActive()) return;
+                    arrived();
+                    try {
+                        if (!active.release().await(8, TimeUnit.SECONDS)) throw new IOException("Slow output was not released");
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new IOException(interrupted);
+                    }
+                }
+
+                private void arrived() {
+                    if (seen.compareAndSet(false, true)) active.waiting().countDown();
+                }
+
+                @Override public boolean isReady() {
+                    if (!headersFlushed || active.release().getCount() == 0) return delegate.isReady();
+                    arrived();
+                    return false;
+                }
+                @Override public void setWriteListener(WriteListener listener) { delegate.setWriteListener(listener); }
+                @Override public void write(int value) throws IOException { holdBlockingWrite(); delegate.write(value); }
+                @Override public void write(byte[] bytes, int from, int count) throws IOException {
+                    holdBlockingWrite();
+                    delegate.write(bytes, from, count);
+                }
+                @Override public void flush() throws IOException {
+                    delegate.flush();
+                    headersFlushed = true;
+                }
+            };
+        }
+
+        record Gate(String id, CountDownLatch waiting, CountDownLatch release) {}
+    }
 
     private record Browser(HttpClient client, CookieManager cookies) implements AutoCloseable {
 

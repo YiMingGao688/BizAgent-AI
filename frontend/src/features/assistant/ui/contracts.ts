@@ -2,6 +2,8 @@ import type { Evidence, ToolName } from '../contracts'
 
 export type LeafType = 'text' | 'kpi' | 'bar' | 'line' | 'pie' | 'table' | 'inventory' | 'citations' | 'advice'
 export type View = 'summary' | 'salesTotals' | 'periodUnits' | 'dailyAmount' | 'skuUnits' | 'skuMix' | 'stock' | 'sources' | 'suggestion'
+/** 用户显式选择的只读格式。不携带原证据编号或查询参数。 */
+export type PresentationFormat = 'BAR' | 'TABLE'
 
 export interface UiLeaf {
   /** 服务端白名单组件和展示口径 */
@@ -77,4 +79,14 @@ export function resolveLayout(layout: UiLayout | null | undefined, facts: Eviden
     groups.push({ columns, leaves })
   }
   return groups
+}
+
+/** 仅当答复中存在唯一兼容图表时提供明确的原口径切换入口。 */
+export function alternateFormat(layout: BoundGroup[] | null): PresentationFormat | null {
+  const candidates = layout?.flatMap(group => group.leaves).filter(({ node }) => {
+    const types = views[node.view].types
+    return (node.type === 'bar' || node.type === 'table') && types.includes('bar') && types.includes('table')
+  })
+  if (candidates?.length !== 1) return null
+  return candidates[0]?.node.type === 'bar' ? 'TABLE' : 'BAR'
 }

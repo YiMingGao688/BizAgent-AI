@@ -35,6 +35,8 @@ logging:
     io.agentscope.extensions.model.dashscope: "OFF"
     io.agentscope.extensions.model.openai: "OFF"
     io.agentscope.core.model.transport.JdkHttpTransport: "OFF"
+    # SDK 的参数异常告警会包含原始工具调用 ID。只由应用输出脱敏协议诊断。
+    io.agentscope.core.agent.accumulator.ToolCallsAccumulator: "OFF"
     io.agentscope.core.tool.mcp: "OFF"
     io.modelcontextprotocol: "OFF"
     io.milvus: "OFF"

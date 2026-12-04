@@ -33,6 +33,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -82,6 +83,25 @@ class BusinessHarnessTest {
         assertEquals(INVALID_RESULT, assertThrows(AssistantFailure.class, () -> run(turn(true), ambiguous)).reason());
         assertEquals(INVALID_RESULT, assertThrows(AssistantFailure.class, () ->
                 run(turn(true), new FakeModel(messages -> Flux.just(selection("INVENTORY", List.of()))))).reason());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void businessAnswerRejectsAnAuthenticReferenceFromAnEarlierTurn(boolean fetchCurrentFacts) {
+        when(queries.skuInventory(any(), anyString())).thenReturn(stock());
+        var standard = new FakeModel(messages -> Flux.just(references(messages).isEmpty()
+                ? tools(call("first", "queryInventory", "{\"sku\":\"SKU-A\"}"))
+                : selection("INVENTORY", references(messages))));
+        String priorRef = run(turn(true), standard).evidence().getFirst().ref();
+
+        var actor = access(true);
+        var context = new TurnContext("SKU-A", 7, com.bizagent.agent.dto.AgentAnswer.Focus.INVENTORY);
+        var next = new BusinessTurn(actor, () -> actor, UUID.randomUUID().toString(), context, step -> {}, null);
+        var forged = new FakeModel(messages -> Flux.just(fetchCurrentFacts && references(messages).isEmpty()
+                ? tools(call("second", "queryInventory", "{\"sku\":\"SKU-A\"}"))
+                : selection("INVENTORY", List.of(priorRef))));
+        assertEquals(INVALID_RESULT, assertThrows(AssistantFailure.class, () -> run(next, forged)).reason());
+        assertFalse(next.evidence().containsKey(priorRef));
     }
 
     @ParameterizedTest
@@ -222,16 +242,38 @@ class BusinessHarnessTest {
     }
 
     @Test
+    void unknownBusinessFocusIsRejectedBeforeAnOtherwiseValidLayoutAndCannotTriggerRepair() {
+        when(queries.skuInventory(any(), eq("SKU-A"))).thenReturn(stock());
+        var turn = turn(true);
+        var fixture = new FakeModel(messages -> Flux.just(references(messages).isEmpty()
+                ? tools(call("one", "queryInventory", "{\"sku\":\"SKU-A\"}"))
+                : answer("{\"focus\":\"COMPARISON\",\"evidence\":[],"
+                        + "\"ui\":{\"version\":2,\"nodes\":[{\"widget\":\"stock.inventory\"}]}}")));
+        var routed = mock(RoutedModel.class);
+        when(routed.state()).thenReturn(STATE);
+        when(routed.getModelName()).thenReturn(STATE.name());
+        when(routed.stream(anyList(), anyList(), any())).thenAnswer(invocation ->
+                fixture.stream(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2)));
+        var harness = new BusinessHarness(queries, json, Duration.ofSeconds(10), true, true);
+        assertEquals(INVALID_RESULT, assertThrows(AssistantFailure.class,
+                () -> harness.run(turn, "查看 SKU-A 库存", routed, Duration.ofSeconds(10))).reason());
+        assertEquals(2, turn.modelCalls());
+        verify(queries).skuInventory(any(), eq("SKU-A"));
+        verify(routed, never()).streamLayoutRepair(anyList(), any());
+    }
+
+    @Test
     void bindsAValidLayoutToTheActualInventoryAndKeepsServerOwnedTitles() {
         var turn = turn(true);
         when(queries.skuInventory(any(), eq("SKU-A"))).thenReturn(stock());
         var result = run(turn, inventoryWithLayout("""
-                {"version":1,"nodes":[{"type":"group","columns":2,"children":[
-                  {"type":"text","view":"summary","dataRef":"summary"},
-                  {"type":"inventory","view":"stock"}
+                {"version":2,"nodes":[{"type":"group","columns":2,"children":[
+                  {"widget":"summary.text","dataRef":"summary"},
+                  {"widget":"stock.inventory"}
                 ]}]}
                 """));
         assertNotNull(result.ui());
+        assertEquals(1, result.ui().version(), "SSE 与历史消息继续使用原交付协议");
         var group = result.ui().nodes().getFirst();
         assertEquals(2, group.columns());
         assertEquals("库存快照", group.children().getLast().title());
@@ -242,16 +284,16 @@ class BusinessHarnessTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-            "{\"version\":2,\"nodes\":[{\"type\":\"text\",\"view\":\"summary\",\"dataRef\":\"summary\"}]}",
-            "{\"version\":1,\"nodes\":[{\"type\":\"unknown\",\"view\":\"stock\",\"dataRef\":\"$ref\"}]}",
-            "{\"version\":1,\"nodes\":[{\"type\":\"inventory\",\"view\":\"stock\",\"dataRef\":\"another-tenant-1\"}]}",
-            "{\"version\":1,\"nodes\":[{\"type\":\"bar\",\"view\":\"periodUnits\",\"dataRef\":\"$ref\"}]}",
-            "{\"version\":1,\"nodes\":[{\"type\":\"inventory\",\"view\":\"stock\",\"dataRef\":\"$ref\",\"available\":999}]}",
-            "{\"version\":1,\"nodes\":[{\"type\":\"text\",\"view\":\"summary\",\"dataRef\":\"summary\",\"html\":\"<script>untrusted</script>\"}]}",
-            "{\"version\":1,\"nodes\":[{\"type\":\"text\",\"view\":\"summary\",\"dataRef\":\"https://example.invalid/ui.js\"}]}",
-            "{\"version\":1,\"nodes\":[{\"type\":\"advice\",\"view\":\"suggestion\",\"dataRef\":\"advice\"}]}",
-            "{\"version\":1,\"nodes\":[{\"type\":\"group\",\"columns\":\"2\",\"children\":[{\"type\":\"text\",\"view\":\"summary\",\"dataRef\":\"summary\"}]}]}",
-            "{\"version\":1,\"nodes\":[{\"type\":\"group\",\"columns\":2,\"children\":[{\"type\":\"group\",\"columns\":1,\"children\":[{\"type\":\"text\",\"view\":\"summary\",\"dataRef\":\"summary\"}]}]}]}"
+            "{\"version\":1,\"nodes\":[{\"type\":\"text\",\"view\":\"summary\"}]}",
+            "{\"version\":2,\"nodes\":[{\"widget\":\"stock.line\",\"dataRef\":\"$ref\"}]}",
+            "{\"version\":2,\"nodes\":[{\"widget\":\"stock.inventory\",\"dataRef\":\"another-tenant-1\"}]}",
+            "{\"version\":2,\"nodes\":[{\"widget\":\"periodUnits.bar\",\"dataRef\":\"$ref\"}]}",
+            "{\"version\":2,\"nodes\":[{\"widget\":\"stock.inventory\",\"dataRef\":\"$ref\",\"available\":999}]}",
+            "{\"version\":2,\"nodes\":[{\"widget\":\"summary.text\",\"html\":\"<b>untrusted</b>\"}]}",
+            "{\"version\":2,\"nodes\":[{\"widget\":\"summary.text\",\"dataRef\":\"https://example.invalid/ui.js\"}]}",
+            "{\"version\":2,\"nodes\":[{\"widget\":\"suggestion.advice\",\"dataRef\":\"advice\"}]}",
+            "{\"version\":2,\"nodes\":[{\"type\":\"group\",\"columns\":\"2\",\"children\":[{\"widget\":\"summary.text\"}]}]}",
+            "{\"version\":2,\"nodes\":[{\"type\":\"group\",\"columns\":2,\"children\":[{\"type\":\"group\",\"columns\":1,\"children\":[{\"widget\":\"summary.text\"}]}]}]}"
     })
     void invalidLayoutFallsBackToVerifiedFacts(String layout) {
         var turn = turn(true);
@@ -264,9 +306,9 @@ class BusinessHarnessTest {
 
     @Test
     void rejectsLayoutsAboveTheTotalNodeBudget() {
-        var leaf = Map.of("type", "text", "view", "summary", "dataRef", "summary");
+        var leaf = Map.of("widget", "summary.text", "dataRef", "summary");
         var group = Map.of("type", "group", "columns", 2, "children", List.of(leaf, leaf, leaf, leaf));
-        var oversized = json.writeValueAsString(Map.of("version", 1, "nodes", List.of(group, group, group)));
+        var oversized = json.writeValueAsString(Map.of("version", 2, "nodes", List.of(group, group, group)));
         when(queries.skuInventory(any(), eq("SKU-A"))).thenReturn(stock());
         assertNull(run(turn(true), inventoryWithLayout(oversized)).ui());
     }
@@ -280,13 +322,68 @@ class BusinessHarnessTest {
             if (refs.isEmpty()) return Flux.just(tools(call("a", "queryInventory", "{\"sku\":\"SKU-A\"}"),
                     call("b", "queryInventory", "{\"sku\":\"SKU-B\"}")));
             return Flux.just(answer("""
-                    {"focus":"INVENTORY","evidence":["%s"],"ui":{"version":1,"nodes":[
-                      {"type":"inventory","view":"stock","dataRef":"%s"}]}}
+                    {"focus":"INVENTORY","evidence":["%s"],"ui":{"version":2,"nodes":[
+                      {"widget":"stock.inventory","dataRef":"%s"}]}}
                     """.formatted(refs.getFirst(), refs.getLast())));
         });
         var result = run(turn, model);
         assertEquals(2, result.executions().size());
         assertNull(result.ui());
+    }
+
+    @Test
+    void recordsOnlySanitizedLayoutShapeAndExactFailureField() {
+        var draft = json.readTree("""
+                {"version":2,"nodes":[{"widget":"overview.table"},
+                  {"widget":"untrusted-secret-fixture","dataRef":"private-reference","password-field":"never-output"}]}
+                """);
+        var rejected = new AgentUiBinder().bind(draft, List.of(), null);
+        assertEquals("WIDGET_UNKNOWN at ui.nodes[0].widget", rejected.issue());
+        String safe = json.writeValueAsString(AgentUiBinder.diagnosticShape(draft, 0));
+        assertTrue(safe.contains("overview.table"));
+        assertTrue(safe.contains("UNKNOWN_REDACTED"));
+        for (var privateValue : List.of("private-reference", "untrusted-secret-fixture", "password-field", "never-output")) {
+            assertFalse(safe.contains(privateValue));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"VALID", "FORGED", "REVOKED"})
+    void oneModelOnlyRepairCanChangeLayoutButCannotChangeEvidenceOrExecuteTools(String scenario) {
+        var initial = access(true);
+        var current = new AtomicBoolean(true);
+        var turn = new BusinessTurn(initial, () -> {
+            if (!current.get()) throw new AccessDeniedException("revoked");
+            return initial;
+        });
+        when(queries.skuInventory(any(), eq("SKU-A"))).thenReturn(stock());
+        var first = inventoryWithLayout("{\"version\":2,\"nodes\":[{\"widget\":\"stock.line\"}]}");
+        var routed = mock(RoutedModel.class);
+        when(routed.state()).thenReturn(new ModelState("CONTROLLED", "layout-repair-fixture"));
+        when(routed.getModelName()).thenReturn("layout-repair-fixture");
+        when(routed.stream(anyList(), anyList(), any())).thenAnswer(invocation ->
+                first.stream(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2)));
+        var repair = "FORGED".equals(scenario)
+                ? "{\"version\":2,\"nodes\":[{\"widget\":\"stock.inventory\",\"dataRef\":\"another-turn\"}]}"
+                : "{\"version\":2,\"nodes\":[{\"widget\":\"stock.inventory\"}]}";
+        when(routed.streamLayoutRepair(anyList(), any())).thenReturn(Flux.defer(() -> {
+            if ("REVOKED".equals(scenario)) current.set(false);
+            return Flux.just(answer(repair));
+        }));
+        var harness = new BusinessHarness(queries, json, Duration.ofSeconds(10), true, true);
+        if ("REVOKED".equals(scenario)) {
+            var failure = assertThrows(AssistantFailure.class, () ->
+                    harness.run(turn, "SKU-A 还有多少库存？", routed, Duration.ofSeconds(10)));
+            assertEquals(AssistantFailure.Reason.DENIED, failure.reason());
+        } else {
+            var result = harness.run(turn, "SKU-A 还有多少库存？", routed, Duration.ofSeconds(10));
+            assertEquals("VALID".equals(scenario), result.ui() != null);
+            assertEquals(1, result.evidence().size());
+            assertTrue(result.summary().contains("可售 20 件"));
+            assertEquals(1, result.executions().size());
+        }
+        verify(queries, times(1)).skuInventory(any(), eq("SKU-A"));
+        verify(routed, times(1)).streamLayoutRepair(anyList(), any());
     }
 
     @Test

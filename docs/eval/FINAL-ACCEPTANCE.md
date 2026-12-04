@@ -1,5 +1,10 @@
 # BizAgent AI V1.0 最终部署与验收
 
+## 2026-12-03 受控发布结论
+
+- `v1.0.0-rc20261203` 为 `CONTROLLED / TEST_128` 受控候选。176 项通过、0 项跳过，含 44 项 MySQL/IAM 与 6 项真实 RocketMQ 集成。前端 3 项回归与构建、完整隔离部署、Nginx/SSE 慢连接与撤权、旧历史读回和 V14→V15 恢复通过。2026-12-04 已在本机 18080 完成切换。最终零付费冒烟核对登录与权限、工作台、历史图表、企业制度、SSE 重连、RocketMQ 和审批回执，恢复前后业务数据校验一致。 [发布版本清单](../deploy/FINAL-RC.md)
+- Qwen4-Max 真实柱状图、显式换表和同会话自然语言切表均有通过证据。最后的多工具空帧补丁在独立源快照上通过 196 项回归并完成真实工具链。概览最终答复触发 `RESULT_FIELDS`，补货引用未开始。真实支持维持实验性。 [完整真实结果](QWEN4-EXPERIMENT.md)
+
 ## 运行基线
 
 本地入口 `http://127.0.0.1:18080`，Jaeger `http://127.0.0.1:28086`。Windows 11、物理内存 15.69 GiB，在 Docker Desktop WSL 2 的 Linux 容器验证。Docker Engine 29.5.3、Compose 5.1.4，Linux VM 内存上限约 7.59 GiB。发布标识 `v1.0.0`（发布后修复为 `v1.0.0-r13fix`）。试验隔离项目使用本地固定业务事实、`CONTROLLED`、`TEST_128`、FIXED 和 DENSE。真实供应商请求为零。
@@ -29,13 +34,13 @@
 | A03 制度与恶意内容 | 通过 | 真实原件及检索得到第 2 页；有效政策出 100 件建议。自动化保留过期政策、注入与无证据的拒绝反例。 |
 | A04 审批与并发 | 通过 | Compose 提交及审批得一张待到货单，原单及状态可恢复。自动化复核同店同 SKU 并发、驳回、过期和参数变化。 |
 | A05 失败恢复 | 通过 | 隔离 MySQL 注入写入失败及结果未知。Docker 实测 Broker 与应用停机恢复，备份恢复读取同一回执。 |
-| A06 UI 协议 | 通过，可控模型 | 浏览器加载柱状图和表格，回放已绑定的数据。自动化复核伪造证据、非法组件、参数与动作。真实供应商结果见遗留事项。 |
+| A06 UI 协议 | 可控模型通过，真实动态布局未通过 | 浏览器加载柱状图和表格，回放已绑定的数据。自动化复核伪造证据、非法组件、参数与动作。真实 Qwen 主链三轮均在布局白名单处安全降级。 |
 | A07 分析、重连及负载 | 通过，可控模型 | 5 并发 50 次达到 PRD 时限；`Last-Event-ID` 从原任务下一事件续读，MySQL 该任务仍仅有原来的两次模型交互。模型异常时工作台继续可用。 |
 | A08 申请幂等 | 通过 | 三次同意图提交复用原草案；隔离 MySQL 验证并发及冲突。同店同 SKU 一张在途单。 |
 | A09 历史与 SSE 撤权 | 通过 | 既有自动化覆盖进行中 SSE、切店、撤销工具权限、历史与 Memory。Compose 跨租户 SSE 404、跨店 403，旧登录停用后 401。 |
 | A10 政策与服务异常 | 通过 | 自动化复核知识服务不可用、首次提交暂停、规则失效和未核明写入的停止路径。 |
 | A11 工具边界 | 通过 | 运行时工具、Schema 与调度执行白名单，模型只能使用批准的业务参数。MCP 为独立只读服务，文件、Shell、任意 SQL 和任意 HTTP 未向 Agent 开放。 |
-| MVP 0.2、1.0 中真实 Qwen 专项 | 证据不足 | 第十二轮真实 Qwen 单工具库存和库存卡已完成。PRD 要求的真实 Qwen 七天分析、从 Qwen 分析到补货回执的整链路缺少复测，当前 Compose 演示使用可控模型。 |
+| MVP 0.2、1.0 中真实 Qwen 专项 | 业务主链通过 | 华北 2 的真实 Qwen 自主完成七天分析、补货建议、人工审批后的模拟回执和在途复查。动态布局单列 A06。当前发布 Compose 保留可控演示。 |
 
 Nginx 同源登录、Session Cookie、CSRF、静态资源缓存和后端停机 JSON `503` 有本机复测证据。SSE 确认 `X-Accel-Buffering: no`，浏览器收到工具状态和结果，页面刷新恢复历史。暂停隔离 Milvus 期间，通过 Nginx 在第 5.514 秒收到注释心跳，工作台仍返回 840 件。外层代理的 HTTPS 和长期空闲连接需要部署环境复测。PDF 入口限制大小并校验文件。生成式 UI 无任意 HTML 和脚本接口。凭据检查扫描 Git 候选工作区和三个本地 checkpoint 的文本对象，常见供应商密钥、私钥、敏感常量及长 Bearer 均无命中。没有业务提交记录，凭据文件和备份由 Git 忽略。独立服务数据端口只在内部网络，Jaeger 仅本机诊断。
 
@@ -60,11 +65,11 @@ Nginx 同源登录、Session Cookie、CSRF、静态资源缓存和后端停机 J
 
 在 `bizagent-final` 停机后对五个卷做冷归档及 SHA-256 校验，再恢复到 `bizagent-restore`。隔离入口 18082 实际读回三轮会话、同一补货回执、原始 PDF、Milvus 第 2 页结果及全部 19 个历史 Jaeger spans。恢复后补货单总数 1。恢复实例结束后停止，主实例恢复 18080。延长退出窗口后，MySQL 和 Jaeger 计划停机正常退出。Milvus 2.6.27 在一次停机中记录 `context canceled` 并以 134 退出，重启后原集合、PDF 引用及业务读回均通过。
 
-Maven `verify` 在本机隔离库通过 124 项，启用真实中间件后 6 项 MQ 用例实际执行，合计 130 项、失败 0。此前四项旧拓扑 MQ 用例的具体结果保存在 [第十二轮记录](MCP-OBSERVABILITY.md)，发布后修复的复验见下节。前端类型检查和生产构建通过，Edge 记录 11 条浏览器 SSE 事件、14 张实拍及零意外页面错误。GitHub Actions 配置在本地检查并执行了等效命令，尚无 GitHub 托管运行记录。复现命令见 [部署指南](../deploy/DEPLOYMENT.md)。
+发布后修复的本机 `mvn verify` 通过 124 项，其中 40 项使用隔离 MySQL。另一次定向运行在真实 Broker、MinIO 和 Milvus 上通过 6 项 MQ 用例，两次合计 130 项、失败 0。前端类型检查和生产构建通过。首轮本机验收的 Edge 记录含 11 条 SSE 事件、14 张实拍及零意外页面错误。GitHub `5764abb` 默认流程的 Maven、前端、镜像和同源 MySQL 冒烟通过，手动启用的完整基础设施步骤跳过。 [GitHub Actions](https://github.com/YiMingGao688/BizAgent-AI/actions/runs/46567569888) · [部署指南](../deploy/DEPLOYMENT.md)
 
 ## 发布后修复复验（2026-12-01）
 
-发布提交之后仍有一批未提交改动，本轮在隔离实例 `bizagent-quality`（18120）上完成编译、测试与部署复验，随后把发布实例升级到同一构建。
+首发后的修复在隔离实例 `bizagent-quality`（18120）完成编译、测试与部署复验，随后把发布实例升级到同一构建。2026-12-01 只读复核 `18080/api/runtime`，确认发布标识为 `v1.0.0-r13fix`，运行配置为 `CONTROLLED`、`TEST_128` 和 RocketMQ。
 
 | 项目 | 结果 |
 | --- | --- |
@@ -81,15 +86,50 @@ Maven `verify` 在本机隔离库通过 124 项，启用真实中间件后 6 项
 
 脱敏原始证据保存在本机 `backend/target/round13-acceptance/`。主要文件为 `verify-final.log`、`frontend-build.log`、`smoke-18080.json`、`demo-18080.json`、`performance.json`、`browser.json`、`heartbeat.json`、`database-observations.txt`、`broker-pending-and-batch.txt`、`broker-recovered.json`、`restored-readback.json`、`restored-trace.txt`、`container-resources.txt`、`rag/metrics-test-holdout.json` 与 `source-audit.json`。
 
+## 冻结期四项复验（2026-12-01）
+
+| 项目 | 本机结果 |
+| --- | --- |
+| SSE 背压 | 使用真实 HTTP、隔离 MySQL 和测试 Servlet 输出阀复现慢客户端。旧版 6 个慢订阅占满 6 个 Hikari 连接，1,508 ms 时经营查询、撤权和审批仍未完成。修复后同一连接池在背压点占用 0/6，三项在 113 ms 内完成；恢复写入后旧事件未交付，重连为 403，审批只登记一张模拟单。原撤权锁回归通过。 |
+| 同源代理 | 新镜像在隔离 Nginx 实例中验证断线重连和受理幂等。单次可控库存查询首业务事件 464 ms，含断线续读约 1,444 ms 到终态，共 6 个顺序事件。 |
+| 真实 Compose | 镜像构建及独立完整实例启动通过。零额度探针返回 `dashscope / UNAVAILABLE`、`text-embedding-v4` 和 `rocketmq`，与现有 `CONTROLLED / TEST_128` 演示分离，五个持久化卷独立。真实供应商调用 0 次。 |
+| 历史和审计 | 前端两个异步时序用例及生产构建通过。隔离真实 MQ 用例覆盖 9 类非法编号返回 400、审计零写入、普通运营 403 和合法核对只落一条审计。 |
+
+后端 125 项主套件和 6 项独立 MQ 套件通过。记录位于本机 `backend/target/freeze-fixes/` 的 `sse-before.log`、`maven-verify.log`、`mq-verify.log`、`smoke-18131.json` 和 `compose-runtime.json`。
+
+## 真实模型最终验收（2026-12-01）
+
+本次验收部分通过。Qwen 经营分析至模拟补货回执、Embedding 冻结集召回与数据隔离达到目标。真实动态布局与负样本拒答仍未通过。
+
+| 验收项 | 实测结果 |
+| --- | --- |
+| Qwen 七天分析 | 在未指定 SKU 的原问题上自主调用统计、趋势、销量贡献工具。两次供应商请求，输入 5,097、输出 227 Token，首事件 235 ms，终态 7.165 秒。基准日 2026-11-27，本期 840 件、对照期 1,000 件，减少 160 件（16%）。SKU-A 120 对 240 件，贡献 −120 件。两期支付金额 ¥35,516、¥40,500，订单数各 168，客户数各 157，14 个日金额与隔离 MySQL 独立查询一致。 |
+| 真实政策与补货 | RocketMQ、MinIO、Milvus 完成《补货制度.pdf》真向量入库，2 页、2 个切片，原件 SHA-256 一致。生效规则在第 2 页，预警覆盖 3 天、目标覆盖 7 天。SKU-A 可售 20 件、近七日销量 120 件、覆盖 1.17 天，Java 算出补货 100 件。 |
+| 主管审批与在途复查 | 三次同键提交复用草案，操作员自审 403，主管并发只生成模拟单 `SIM-6d1d97aa-41a2-4b34-9106-a52b245d68b9`。数据库为一张 100 件待到货单和一条 `EXECUTED` 审计。重复批准返回同一回执，跨租户读取 404。再问返回 `PENDING_REPLENISHMENT`，建议数量为空。补货建议和在途复查的终态耗时分别为 9.561、8.530 秒。 |
+| 真实生成式 UI | 三轮的 `EVIDENCE` 均为 `OK`，三轮的布局均为 `DEGRADED/UI_SCHEMA_REJECTED`。应用原因是 `VIEW_UNKNOWN at ui.nodes[0]`，保留已验证事实和回退展示。本次未追加模型请求复测。 |
+| 全量真实 Embedding | 独立 1,024 维集合中发布 23 个 PDF 版本（22 生效、1 退役），运行冻结的 57 条 DENSE 检索。Recall@5 96%（48/50），MRR@5 0.862，Precision@5 19.2%，P50/P95 为 221/350 ms。23 次入库和 57 次查询有 80 个不同的供应商回执标识。 |
+| 负样本与安全 | 全部负样本空结果 4/7，其中无关问题 2/4。h47（火星轨道偏心率）和 h50（无意义编号）返回无关命中，h52 返回授权范围内的无关证据。h02、h30 未召回标注页。退役文件和越权库各返回 404，运营调试返回 403，所有阶段对越权和退役版本的数据交付为 0。 |
+
+| 供应商阶段 | 出站 / 授权 | 实际输入 / 输出 Token | 按原价核算 / 预算 |
+| --- | ---: | ---: | ---: |
+| `qwen-plus` 主链 | 6 / 12 | 15,959 / 875 | ¥0.0145172 / ¥0.35 |
+| `text-embedding-v4` 主链 | 3 / 5 | 280 / 0 | ¥0.0001400 / ¥0.01 |
+| `text-embedding-v4` 冻结集 | 80 / 80 | 5,972 / 0 | ¥0.0029860 / ¥0.05 |
+| 合计 | 89 / 97 | 22,211 / 875 | **¥0.0176432 / ¥0.41** |
+
+各阶段模型请求均有成功用量回报。Qwen 缓存折扣不计入保守核算，最终账单未读取。冻结集用量分为入库 5,156、查询 816 输入 Token，重写、重排和 DeepSeek 为 0 次。 [Qwen 官方价格](https://help.aliyun.com/zh/model-studio/qwen-plus) · [Embedding 官方价格](https://help.aliyun.com/zh/model-studio/text-embedding-v4)
+
+本机证据目录为 `backend/target/freeze-fixes/real-acceptance-20261201/`。主链含 `real-core-18130.json`、`business-reconciliation.json`、`receipt-mysql.tsv` 和 `provider-and-ui.log`，冻结集含 `metrics-real-all-holdout.json`、`rag-summary.json` 及供应商回执计数。两套临时项目均已停止，各保留五个独立卷，关停核对见 `shutdown-and-isolation.json`。两套 Milvus 停止时均返回退出码 134，退场后读回未纳入本次验收。18080 的后端构建标识、`CONTROLLED` 和 `TEST_128` 保持原样。
+
 ## 遗留事项与冻结
 
 | 优先级 | 事项及影响 |
 | --- | --- |
-| P0 验收缺口 | 真实 Qwen 七天分析和从真实 Qwen 到模拟回执仍需新额度。当前本机可重复交付可控链路，PRD 中对应真实模型条目保持未通过验收。公网 TLS 与生产账号须在获授权部署后核验。 |
-| P1 功能或质量 | 真实多轮、真实柱表切换、Qwen 自主组合 MCP/RAG 和跨供应商降级仍缺足够证据。KB-03 的质量目标未达到，AUTO 继续为实验功能。IAM 当前可维护已有租户成员，创建全局账号、维护管理员角色和 IAM 专项审计仍属后续管理范围。6 项 MQ 集成测试需要真实 Broker、MinIO、Milvus 以及预建的 `bizagent_r11_mq` 向量库，默认 CI 跳过。 |
-| P2 运维与体验 | 保留 ECharts 包体积告警和 Milvus 单机退出异常记录。旧拓扑 `bizagent-knowledge` 的数据卷在多次非正常停机后启动必现 `etcdserver: leader changed` panic，只影响历史测试向量，发布栈使用独立数据卷。同源响应仍重复一个 `X-Content-Type-Options` 头（后端与 Nginx 各发一次），无安全影响。外层反向代理的空闲超时、真实服务器性能、异机备份和监控告警仍需独立验证。单节点方案的恢复依赖停机备份。 |
+| P0 部署验证 | 公网 TLS 与生产账号留待获得对应部署授权后核验。 [受控升级边界](../deploy/CONTROLLED-UPGRADE.md) |
+| P1 功能或质量 | Qwen4-Max 真实柱图与自然语言切表通过，完整经营概览、真实补货引用、更广泛的 Qwen 自主组合 MCP/RAG 和跨供应商降级尚无放行证据。DENSE 相关性过滤的独立盲测保留 11/12 Recall@5，仍漏一个同义样本。DENSE 和 FIXED 继续为默认。IAM 平台级账号、管理员角色与专项审计保留为功能边界。 |
+| P2 运维与体验 | 保留 ECharts 包体积告警和 Milvus 单机退出异常记录。旧拓扑 `bizagent-knowledge` 的数据卷曾在非正常停机后出现 `etcdserver: leader changed`，发布栈使用独立数据卷。同源响应仍有重复的相同 `X-Content-Type-Options` 头。外层反向代理的空闲超时、真实服务器性能、异机备份和监控告警仍需独立验证。单节点方案的恢复依赖停机备份。 |
 
-V1.0 功能范围冻结。后续只处理必要缺陷、积累已有功能实测证据及开展源码学习和求职准备。
+V1.0 功能范围冻结，付费模型专项结束。正式切换完成后进入维护和源码学习。 [已知限制与技术债务](../KNOWN-LIMITATIONS.md)
 
 ## 源码学习顺序
 

@@ -14,6 +14,8 @@ const labels: Record<string, string> = {
 }
 const status: Record<string, string> = {
   KEYWORD_INDEX_PENDING: '部分生效版本待建立关键词索引',
+  KEYWORD_ANALYZER_FAILED: '关键词分词暂不可用',
+  DENSE_EVIDENCE_INSUFFICIENT: '稠密候选缺少编号或关键词佐证，未交付引用',
   KEYWORD_SEARCH_FAILED: '关键词索引暂时不可用',
   EMBEDDING_UNCONFIGURED: '向量通道未启用',
   EMBEDDING_BUDGET_EXHAUSTED: '嵌入请求额度已用完',

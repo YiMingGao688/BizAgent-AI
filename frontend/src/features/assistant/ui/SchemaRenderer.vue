@@ -3,12 +3,14 @@ import { ChevronDown } from 'lucide-vue-next'
 import { computed } from 'vue'
 import AnswerFacts from '../AnswerFacts.vue'
 import type { AgentAnswer } from '../contracts'
-import { resolveLayout } from './contracts'
+import { alternateFormat, resolveLayout, type PresentationFormat } from './contracts'
 import { componentRegistry } from './registry'
 
-const props = defineProps<{ answer: AgentAnswer; latest: boolean }>()
+const props = defineProps<{ answer: AgentAnswer; latest: boolean; presenting: boolean }>()
+const emit = defineEmits<{ present: [format: PresentationFormat] }>()
 const layout = computed(() => resolveLayout(props.answer.ui, props.answer.evidence, !!props.answer.advice))
 const hasSummary = computed(() => layout.value?.some(group => group.leaves.some(leaf => leaf.node.type === 'text')))
+const alternate = computed(() => alternateFormat(layout.value))
 </script>
 
 <template>
@@ -23,6 +25,10 @@ const hasSummary = computed(() => layout.value?.some(group => group.leaves.some(
       </section>
     </div>
   </div>
+  <button v-if="alternate" class="presentation-switch" type="button" :disabled="presenting"
+    title="沿用本条答复的数据和统计周期" @click="emit('present', alternate)">
+    {{ alternate === 'TABLE' ? '显示为表格' : '显示为柱状图' }}
+  </button>
   <details v-if="answer.evidence.length" class="result-details" :open="latest && !layout">
     <summary><ChevronDown :size="15" aria-hidden="true" />查询明细与工具记录</summary>
     <AnswerFacts :answer="answer" />
@@ -36,6 +42,10 @@ const hasSummary = computed(() => layout.value?.some(group => group.leaves.some(
 .schema-block { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
 .schema-block h3 { margin-bottom: 5px; color: var(--ink); font-size: 1rem; font-weight: 675; }
 .text-block { padding: 3px 0; border: none; }
+.presentation-switch { margin-top: 8px; min-height: 28px; padding: 2px 9px; border: 1px solid var(--line); border-radius: 6px;
+  color: var(--brand-text); background: var(--surface); font-size: var(--type-small); }
+.presentation-switch:hover:not(:disabled) { border-color: var(--line-strong); }
+.presentation-switch:disabled { opacity: .6; }
 .result-details { min-width: 0; }
 .result-details > summary {
   display: flex; align-items: center; gap: 5px; font-size: var(--type-small); color: var(--brand-text);

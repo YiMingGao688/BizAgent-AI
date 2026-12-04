@@ -248,7 +248,7 @@ final class ControlledBusinessModel implements Model {
                     : leaf("inventory", "stock"));
         }
         if (sources.contains("searchKnowledge")) nodes.add(leaf("citations", "sources"));
-        return Map.of("version", 1, "nodes", nodes);
+        return Map.of("version", 2, "nodes", nodes);
     }
 
     private String format(String question) {
@@ -260,7 +260,7 @@ final class ControlledBusinessModel implements Model {
     }
 
     private Map<String, String> leaf(String type, String view) {
-        return Map.of("type", type, "view", view);
+        return Map.of("widget", view + "." + type);
     }
 
     /** @param focus 交付摘要所用的固定意图

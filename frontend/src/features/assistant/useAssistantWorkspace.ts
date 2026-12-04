@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { csrfHeaders, useAuthStore } from '@/features/iam/authStore'
 import { http } from '@/shared/http'
 import { activeTask, type AgentTask, type Conversation, type ModelState, type TaskEvent, type TaskStatus } from './contracts'
+import type { PresentationFormat, UiLayout } from './ui/contracts'
 
 const PAGE_SIZE = 40
 const conversationPath = '/agent/conversations'
@@ -37,6 +38,7 @@ export function useAssistantWorkspace() {
   const blocked = ref(false)
   const loading = ref(false)
   const submitting = ref(false)
+  const presenting = ref(false)
   const stopping = ref(false)
   const olderTurns = ref(false)
   const moreConversations = ref(false)
@@ -76,6 +78,7 @@ export function useAssistantWorkspace() {
     question.value = ''
     error.value = ''
     submitting.value = stopping.value = loading.value = paging.value = false
+    presenting.value = false
     link.value = 'idle'
     historyOffset = null
     olderTurns.value = false
@@ -162,6 +165,8 @@ export function useAssistantWorkspace() {
     const id = chosen.value
     const ticket = view
     if (!id || !scope.value || blocked.value || loading.value || paging.value) return
+    // 提交会在历史头部插入新任务并推进偏移。等待提交返回后再用新偏移读早期历史。
+    if (more && submitting.value) return
     const offset = more ? historyOffset : 0
     if (offset === null) return
     if (more) paging.value = true
@@ -359,6 +364,28 @@ export function useAssistantWorkspace() {
     }
   }
 
+  /** 历史格式切换单独核权，只替换当前视图中原任务的布局，范围切换时抛弃在途结果。 */
+  async function present(taskId: string, format: PresentationFormat) {
+    const id = chosen.value
+    const selected = scope.value
+    if (!id || !selected || blocked.value || presenting.value || !turns.value.some(turn => turn.id === taskId && turn.result)) return
+    const ticket = view
+    presenting.value = true
+    error.value = ''
+    try {
+      const { data } = await http.get<UiLayout>(conversationPath + '/' + id + '/tasks/' + taskId + '/presentation/' + format, {
+        params: selected,
+      })
+      if (ticket !== view) return
+      turns.value = turns.value.map(turn => turn.id === taskId && turn.result
+        ? { ...turn, result: { ...turn.result, ui: data } } : turn)
+    } catch (cause) {
+      if (ticket === view && !deny(cause)) error.value = '暂时无法切换这条历史答复的图表。'
+    } finally {
+      if (ticket === view) presenting.value = false
+    }
+  }
+
   async function editConversation(id: string, title?: string) {
     const current = scope.value
     const snapshot = scopeKey.value
@@ -425,7 +452,7 @@ export function useAssistantWorkspace() {
   })
   return {
     auth, scope, scopeKey, blocked, model, displayModel, modelOptions, selectedModel, modelReady, conversations, turns, pending, chosen, selectedTitle,
-    error, question, canSend, loading, loadingList, submitting, stopping, link, olderTurns, moreConversations, paging,
-    select, loadHistory, fetchList, fetchModel, newConversation, editConversation, send, stop, reconnect,
+    error, question, canSend, loading, loadingList, submitting, presenting, stopping, link, olderTurns, moreConversations, paging,
+    select, loadHistory, fetchList, fetchModel, newConversation, editConversation, send, stop, reconnect, present,
   }
 }

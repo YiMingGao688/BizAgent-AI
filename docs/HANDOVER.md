@@ -2,21 +2,27 @@
 
 面向接手的开发或评审者。权威事实以 [进度](PROGRESS.md)、[决策记录](DECISIONS.md) 和 [最终验收](eval/FINAL-ACCEPTANCE.md) 为准，本文只做索引与操作指引。
 
+2026-12-03 接手入口为受控候选清单和升级方案。18080 已切换至 `v1.0.0-rc20261203` 并通过零付费冒烟。12-01 的记录保留历史发布与修复经过。 [受控发布候选](deploy/FINAL-RC.md) · [升级与回滚](deploy/CONTROLLED-UPGRADE.md)
+
 ## 1. 当前状态
 
-V1.0 功能范围已冻结，不再新增功能与技术栈。冻结后只做必要缺陷修复与已有能力实测。
+V1.0 功能开发与付费模型验收已结案。发布后的维护范围为必要缺陷修复、证据核对和源码学习。
 
 | 项 | 值 |
 | --- | --- |
-| 分支与版本 | `main` @ `412c4be`，发布标识 `v1.0.0-r13fix` |
+| 核对基线 | `main` / `origin/main` @ `5764abb`（交接文档提交），修复与复验记录截至 `412c4be` |
 | 运行入口 | `http://127.0.0.1:18080`（Nginx 同源），Jaeger `http://127.0.0.1:28086` |
 | 运行方式 | Docker Compose，仅上述两个端口映射到回环地址 |
-| 数据库版本 | Flyway V15（`bizagent_local` 与发布库均已迁移） |
-| 后端测试 | 130 项通过（124 常规 + 6 项真实 Broker/MinIO/Milvus） |
+| 当前发布 | 18080 只读核对为 `v1.0.0-rc20261203`，`local`、`CONTROLLED`、`TEST_128`、RocketMQ |
+| 受控候选 | `v1.0.0-rc20261203` 已完成 176 项测试与完整隔离镜像演练。 |
+| 真实模式 | Qwen4-Max 实验性支持。柱图及切表通过，最终概览 `RESULT_FIELDS`，补货引用未执行。后续流式协议补丁有独立 196 项回归。 [真实验收](eval/QWEN4-EXPERIMENT.md) |
+| 数据库版本 | 当前迁移上限为 Flyway V15，隔离回归库的 V15 迁移有 Maven 日志 |
+| 发布后回归 | `mvn verify` 通过 124 项，含 40 项隔离 MySQL；另一次定向运行通过 6 项真实 Broker、MinIO、Milvus 集成用例 |
+| GitHub Actions | `5764abb` 默认流程通过，包含后端、前端、镜像和同源 MySQL 冒烟。 [运行记录](https://github.com/YiMingGao688/BizAgent-AI/actions/runs/46567569888) |
 
 ## 2. 演示账号与数据
 
-账号口令不写入仓库，见本机 `local-data/login-demo.txt` 第二行，六个模拟账号共用。
+Compose 模拟账号的口令取自对应实例的 Git 忽略配置 `local-data/compose/<实例名>/release.env` 中的 `BIZAGENT_SEED_PASSWORD`。Windows 原生调试以该实例启动配置为准，本机账号提示见 `local-data/login-demo.txt`。
 
 | 账号 | 角色 | 用途 |
 | --- | --- | --- |
@@ -25,9 +31,10 @@ V1.0 功能范围已冻结，不再新增功能与技术栈。冻结后只做必
 | `atlas.admin` | TENANT_ADMIN | 知识库上传、付费核对登记 |
 | `atlas.support` | SUPPORT | 仅订单读取，用于演示越权被拒 |
 | `boreal.ops` | 另一租户 OPERATOR | 演示跨租户不可见 |
+| `boreal.admin` | 另一租户 TENANT_ADMIN | 管理远山租户的制度资料 |
 | `shared.ops` | 双租户成员 | 演示租户切换 |
 
-演示数据为模拟台账：约 4,500 笔订单、64 个 SKU、10 份制度 PDF。重复演示会产生新的补货单，重置方式见 `deploy/DEPLOYMENT.md`。
+模拟台账有 4,522 笔订单和 64 个 SKU。导入两租户的样例后共有 10 份制度 PDF。`demo` 首次在隔离实例生成模拟回执，再次运行时使用同一实例保存的审批证据复用原回执。只读检查使用 `readback`。不同实例使用各自的 `BIZAGENT_RELEASE_EVIDENCE` 目录。 [业务数据口径](design/business-schema.md) · [部署指南](deploy/DEPLOYMENT.md)
 
 ## 3. 本次任务完成了什么
 
@@ -49,12 +56,13 @@ V1.0 功能范围已冻结，不再新增功能与技术栈。冻结后只做必
 | `af41a10` | 后端 29 文件：`IamAuthority` 边界、SSE 单事件串行交付、V15 向量批次恢复与人工核对、在途资格数据库化、历史游标、架构边界测试 |
 | `90cf49e` | 前端 4 文件：分页游标、核对入口 |
 | `c46ca94` | 部署 1 文件：`mq-topics` 完成条件 |
-| `cd0acc2` | 脚本 2 文件：并发断言、`real-core` 模式 |
+| `cd0acc2` | 脚本 2 文件：并发断言、`real-core` 模式，以及检索策略筛选和评估数据摘要 |
 | `412c4be` | 文档 6 文件：复验结论与遗留债务 |
+| `5764abb` | 增加交接文档及 README 入口 |
 
 ## 4. 架构速览
 
-七模块 Maven 聚合，模块化单体。依赖方向由 `ArchitectureBoundaryTest` 以 `jdeps` 强制：跨模块只能引用对方 `api` 包。
+七模块 Maven 聚合，模块化单体。`ArchitectureBoundaryTest` 用 `jdeps` 检查业务模块的静态依赖和公开包边界。共享 `common` 按允许列表访问，Agent 对 `business` 只允许 `api.query`。
 
 ```
 common ← iam ← business / knowledge ← agent / execution
@@ -62,8 +70,8 @@ common ← iam ← business / knowledge ← agent / execution
 
 三个关键不变量，改动时必须维持：
 
-1. **范围只用于比对**：请求里的 `tenantId`/`shopId` 不生效，只与 Session 核验结果比对，错配返回 403；SQL 一律以服务端绑定范围约束。
-2. **每次交付前复核授权**：普通读回用 `requireDelivery`，SSE 每个事件用 `deliver`——在会话互斥与权限行锁内复核后才写出，撤权提交会阻塞到当前事件进入响应之后。
+1. **业务范围来自服务端**。业务请求的 `tenantId` 和 `shopId` 只用于和 Session 范围比对，错配返回 403。切换入口验证目标授权后才更新 Session，SQL 按服务端绑定范围查询。
+2. **每次交付前复核授权**。普通任务读回用 `requireDelivery`。SSE 单帧在可写出口经 `deliver` 持会话互斥、权限及知识引用行锁复核后非阻塞写出。出口不可写时保留游标，下一次按当前权限复核。已进入响应出口的事件无法撤回。
 3. **事实由 Java 计算**：模型只提议布局与工具选择，数字、引用、补货资格由服务端从本轮证据计算，GenUI 白名单渲染。
 
 ## 5. 推荐源码阅读顺序
@@ -77,59 +85,48 @@ common ← iam ← business / knowledge ← agent / execution
 
 ## 6. 常用命令
 
+启动独立演示使用 README 中的 `bizagent-v1-control-demo`。原实例的切换按备份、隔离恢复和发布顺序操作。 `docker compose @c stop` 停止所选项目并保留数据。 [演示启动](../README.md#启动) · [升级步骤](deploy/CONTROLLED-UPGRADE.md)
+
+以下命令用于隔离演示实例。`smoke` 会短时变更并恢复模拟账号授权，`demo` 首跑会写入模拟补货记录。其中 `$origin` 与 `$releaseEnv` 对应同一个隔离实例。
+
 ```powershell
-# 启动完整栈（首次需 init-compose 生成独立凭据）
-node scripts/init-compose.mjs bizagent-final v1.0.0-r13fix 18080 28086
-$c = @('-p','bizagent-final','--env-file','local-data/compose/bizagent-final/release.env','-f','deploy/compose.yaml','-f','deploy/compose.full.yaml')
-docker compose @c build backend web minio
-docker compose @c up --no-build -d --wait --wait-timeout 300
-
-# 同源冒烟与五条演示
-node scripts/verify-release.mjs http://127.0.0.1:18080 local-data/compose/bizagent-final/release.env smoke
-node scripts/verify-release.mjs http://127.0.0.1:18080 local-data/compose/bizagent-final/release.env demo
-
-# 停止（保留卷）与彻底重置（删卷，慎用）
-docker compose @c stop
-docker compose @c down --volumes
+node scripts/verify-release.mjs $origin $releaseEnv smoke
+node scripts/verify-release.mjs $origin $releaseEnv demo
 ```
 
-后端测试需要先启动项目便携 MySQL（`backend/scripts/start-local-mysql.ps1`，要求 PowerShell 7）。测试凭据从 `local-data/mysql/instance-private.json` 读取，注入 `BIZAGENT_IAM_TEST_DB_PASSWORD` 与 `BIZAGENT_IAM_TEST_LOGIN_PASSWORD` 后执行 `mvn -f backend/pom.xml verify`。MQ 集成测试另需 `BIZAGENT_MQ_TEST=true` 及真实中间件，前置条件见 [部署指南](deploy/DEPLOYMENT.md)。
+默认 `mvn -f backend/pom.xml verify` 可运行基础套件。隔离 MySQL 回归使用项目便携 MySQL 及对应的测试库，按本机私有配置注入 `BIZAGENT_IAM_TEST_DB_PASSWORD` 和 `BIZAGENT_IAM_TEST_LOGIN_PASSWORD`。MQ 集成测试另需 `BIZAGENT_MQ_TEST=true` 及真实中间件。 [测试前置条件](deploy/DEPLOYMENT.md#真实-mq-集成测试的前置条件)
 
 ## 7. 已知限制与技术债
 
 | 优先级 | 事项 | 说明 |
 | --- | --- | --- |
-| P0 | 真实 Qwen 主链未验收 | 缺额度授权。`verify-release.mjs real-core` 已就绪，拿到额度即可执行 |
 | P0 | 未公网部署 | 无服务器与域名授权，仅本机回环；HTTPS 配置位置已预留 |
-| P1 | KB-03 召回未达标 | Recall@5 80%，目标 90%；默认 DENSE，AUTO 为实验功能 |
+| P1 | 真实检索负样本误召回 | 57 条冻结集使用真实 DENSE，召回 48/50，越权和退役版本返回为零。无关问题仅 2/4 返回空结果，全部负样本为 4/7。默认继续 DENSE，AUTO 仍为实验功能 |
+| P1 | 真实 Qwen 动态布局 | 历史批次保留 `VIEW_UNKNOWN` 记录。Qwen4-Max 随后的柱图及切表通过，最终概览先在业务协议 `RESULT_FIELDS` 终止，补货引用未执行。 [实验验收](eval/QWEN4-EXPERIMENT.md) |
 | P1 | IAM 管理能力不全 | 可维护已有租户成员，缺全局账号创建、管理员角色维护、IAM 专项审计 |
 | P2 | 在途判断双路径 | `assess` 先抛异常、`evaluate` 又接受 `pending` 参数；正确但易漂移 |
-| P2 | 唯一索引缺 status 维度 | `uk_replenishment_pending_sku` 不含状态，引入收货状态时会阻断同 SKU 二次补货 |
-| P2 | SSE 事务内写网络 | 慢客户端会延长行锁持有；演示并发无影响，生产需评估连接池 |
-| P2 | 历史游标不回退 | 源记录读完后游标置空，同会话长用后需刷新才能翻早期消息 |
-| P2 | 旧拓扑 Milvus 卷 | `deploy/knowledge` 的历史卷多次非正常停机后启动必现 `etcdserver: leader changed`，只影响历史测试向量 |
-| P2 | ECharts 包体积 | 已按需引入，533.92 kB（gzip 181.49 kB）仍超阈值，缩减需换库 |
+| P2 | 待到货唯一约束 | 当前所有模拟补货单均为待到货。将来引入收货状态时需让唯一约束仅限制待到货行，允许保留多张历史完成单 |
+| P2 | 跨标签页历史偏移 | 同一视图提交和旧历史分页已串行。其他标签页独立写入或授权变化仍可能影响偏移 |
+| P2 | 旧拓扑 Milvus 卷 | `deploy/knowledge` 的历史卷曾在非正常停机后出现 `etcdserver: leader changed`，发布栈使用独立卷 |
+| P2 | ECharts 包体积 | 图表块 533.92 kB（构建报告 gzip 181.49 kB），生产构建通过并保留体积告警 |
 
-## 8. 拿到模型额度后的操作
+## 8. 真实验收归档与维护入口
 
-1. 确认 `DASHSCOPE_API_KEY` 注入运行环境，且账户有 `qwen-plus` 与 `text-embedding-v4` 额度。
-2. 在**隔离实例**执行 `node scripts/verify-release.mjs http://127.0.0.1:18120 <release.env> real-core`，该模式强制校验 `DASHSCOPE` 与 `QWEN3_V4_1024`，并拒绝可控模型。
-3. 结果写入 `real-core-<port>.json`，据此更新 [最终验收](eval/FINAL-ACCEPTANCE.md) 的 P0 条目与 [进度](PROGRESS.md)。
-4. 真实调用会产生费用与不可重复的供应商账单，只在获准额度内运行，不要进入默认 CI。
+付费验收环境已停止并保留卷与脱敏证据。后续使用受控模式复现业务、运行默认 CI 或学习源码。实验性模型协议、耗时和局限单独留档。 [真实验收](eval/QWEN4-EXPERIMENT.md) · [已知限制](KNOWN-LIMITATIONS.md)
 
 ## 9. 禁区
 
 - `.workbuddy/`、`local-data/` 存项目数据与本地凭据，不得删除或提交。
-- 生产/演示口令、模型密钥不得写入仓库、日志或审计表；付费核对编号有格式校验并拒绝 `sk-` 前缀。
-- 表结构变更必须走 Flyway 迁移，不要在客户端手工 `ALTER`，否则启动时 checksum 校验失败。
+- 生产或演示口令、模型密钥和服务令牌不得写入仓库、日志或审计表。付费核对使用规定格式的账单或工单编号，例如 `BILL-20261201-0001`。
+- 表结构变更须新增 Flyway 迁移并保留已执行脚本。手工变更会造成环境间的表结构漂移，修改已执行脚本会触发 Flyway 校验和错误。
 - `bizagent-quality` 隔离实例的卷是本轮修复的复验证据，需要时用 `docker compose start` 恢复，不要 `down --volumes`。
 - 冻结期内不引入新依赖、中间件或架构调整。
 
 ## 10. 交接检查清单
 
-- [ ] `docker compose @c ps` 全部 `healthy`，`mq-topics` 与 `state-permissions` 为 `exited(0)`
-- [ ] `http://127.0.0.1:18080/api/runtime` 返回 `release=v1.0.0-r13fix`、`profile=local`
-- [ ] `curl -I http://127.0.0.1:18080/` 带 `X-BizAgent-Expected-Release` 且与 runtime 一致
+- [ ] `docker compose @c ps -a` 的常驻服务均运行，配置了健康检查的服务为 `healthy`，两个初始化任务正常退出
+- [ ] `http://127.0.0.1:18080/api/runtime` 返回 `release=v1.0.0-rc20261203`、`profile=local`
+- [ ] `Invoke-WebRequest http://127.0.0.1:18080/api/runtime` 的 `X-BizAgent-Expected-Release` 与响应体 `release` 一致
 - [ ] 用 `atlas.ops` 登录，工作台显示 840 / 1,000 / −16% 口径
-- [ ] `smoke` 与 `demo` 均返回 0
-- [ ] `git status` 干净，`main` 与 `origin/main` 一致
+- [ ] 对应隔离实例的 `smoke` 与 `demo` 均返回 0，或只读 `readback` 对得上原证据
+- [ ] 核对现有工作区及已审查的拟提交差异，按授权处理正式 Git 操作

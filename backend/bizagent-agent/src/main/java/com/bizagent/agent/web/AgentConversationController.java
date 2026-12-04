@@ -1,5 +1,7 @@
 package com.bizagent.agent.web;
 
+import com.bizagent.agent.dto.AgentUi;
+import com.bizagent.agent.dto.AgentUi.PresentationFormat;
 import com.bizagent.agent.dto.ConversationViews.Conversation;
 import com.bizagent.agent.dto.ConversationViews.Task;
 import com.bizagent.agent.service.AgentConversationStore;
@@ -7,15 +9,17 @@ import com.bizagent.agent.service.AgentTaskStream;
 import com.bizagent.agent.service.AgentTasks;
 import com.bizagent.common.error.InvalidRequestException;
 import com.bizagent.iam.api.IamRequestAccess;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
 
@@ -89,20 +93,30 @@ class AgentConversationController {
         return uncached(tasks.get(bind(access, tenantId, shopId), id.toString()));
     }
 
+    /** 显式展示操作仅接受原任务、格式和页面范围。任何查询条件或证据参数均拒绝。 */
+    @GetMapping("/conversations/{id}/tasks/{taskId}/presentation/{format}")
+    ResponseEntity<AgentUi> presentation(@RequestAttribute(IamRequestAccess.REQUEST_ATTRIBUTE) IamRequestAccess access,
+                                         @PathVariable UUID id, @PathVariable UUID taskId, @PathVariable PresentationFormat format,
+                                         @RequestParam long tenantId, @RequestParam long shopId,
+                                         @RequestParam MultiValueMap<String, String> parameters) {
+        if (parameters.size() != 2 || parameters.values().stream().anyMatch(values -> values.size() != 1)) {
+            throw new InvalidRequestException("展示切换仅接受当前租户和店铺范围。");
+        }
+        return uncached(conversations.presentation(bind(access, tenantId, shopId), id.toString(), taskId.toString(), format));
+    }
+
     /** 原任务订阅按应用序号重放，自动和手动恢复都不会重新提交。 */
     @GetMapping(path = "/tasks/{id}/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    ResponseEntity<SseEmitter> events(@RequestAttribute(IamRequestAccess.REQUEST_ATTRIBUTE) IamRequestAccess access,
-                                      @PathVariable UUID id, @RequestParam long tenantId, @RequestParam long shopId,
-                                      @RequestParam(defaultValue = "0") int after,
-                                      @RequestHeader(name = "Last-Event-ID", required = false) String last,
-                                      HttpServletResponse response) {
+    void events(@RequestAttribute(IamRequestAccess.REQUEST_ATTRIBUTE) IamRequestAccess access,
+                @PathVariable UUID id, @RequestParam long tenantId, @RequestParam long shopId,
+                @RequestParam(defaultValue = "0") int after,
+                @RequestHeader(name = "Last-Event-ID", required = false) String last,
+                HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (after < 0 || last != null && !last.matches("[0-9]{1,2}")) {
             throw new InvalidRequestException("事件游标无效。");
         }
         int cursor = last == null ? after : Math.max(after, Integer.parseInt(last));
-        var emitter = stream.subscribe(bind(access, tenantId, shopId), id.toString(), cursor, response::isCommitted);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).header("X-Accel-Buffering", "no")
-                .header("X-BizAgent-Trace-Id", id.toString()).body(emitter);
+        stream.subscribe(bind(access, tenantId, shopId), id.toString(), cursor, request, response);
     }
 
     @PostMapping("/tasks/{id}/cancel")

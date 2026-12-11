@@ -1,5 +1,8 @@
 package com.bizagent.agent.config;
 
+import io.agentscope.core.message.AssistantMessage;
+import io.agentscope.core.message.Msg;
+import io.agentscope.core.message.ToolUseBlock;
 import io.agentscope.core.message.UserMessage;
 import io.agentscope.core.model.GenerateOptions;
 import io.agentscope.core.model.ToolSchema;
@@ -22,6 +25,21 @@ import static org.mockito.Mockito.*;
 
 /** 用合成配置离线验证真实模型选择开关与本地额度。 */
 class AssistantModelsTest {
+    @Test
+    void controlledModelUsesCurrentQuestionAfterACompleteHistoricalTurn() {
+        var messages = List.<Msg>of(new UserMessage("查 SKU-A 可售库存"),
+                new AssistantMessage("SKU-A 可售 20 件。"), new UserMessage("现在查 SKU-B 可售库存"));
+        var schema = ToolSchema.builder().name("queryInventory").description("查库存")
+                .parameters(Map.of("type", "object", "properties", Map.of())).build();
+
+        var reply = new ControlledBusinessModel().stream(messages, List.of(schema), GenerateOptions.builder().build())
+                .blockFirst(Duration.ofSeconds(2));
+
+        assertNotNull(reply);
+        var tool = assertInstanceOf(ToolUseBlock.class, reply.getContent().getFirst());
+        assertEquals("SKU-B", tool.getInput().get("sku"));
+    }
+
     @Test
     void keyAloneDoesNotEnablePaidCallsOrFallBackToTheControlledModel() {
         var config = new MockEnvironment().withProperty("DASHSCOPE_API_KEY", "synthetic-key")
@@ -88,8 +106,9 @@ class AssistantModelsTest {
         var model = AssistantModels.dashScope(config, entry.spec(), transport);
         var tool = ToolSchema.builder().name("querySalesStatistics").description("离线经营统计工具")
                 .parameters(Map.of("type", "object", "properties", Map.of())).build();
-        model.stream(List.of(new UserMessage("请分析支付销量")), List.of(tool), GenerateOptions.builder().build())
-                .then().block(Duration.ofSeconds(6));
+        var messages = List.<Msg>of(new UserMessage("上一轮查哪个店铺？"),
+                new AssistantMessage("上一轮为星河旗舰店。"), new UserMessage("请分析支付销量"));
+        model.stream(messages, List.of(tool), GenerateOptions.builder().build()).then().block(Duration.ofSeconds(6));
         var wire = captured.get();
         assertNotNull(wire);
         assertEquals("https://ws-offline-fixture.cn-beijing.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation",
@@ -97,7 +116,12 @@ class AssistantModelsTest {
         assertTrue(wire.getHeaders().keySet().stream().anyMatch("X-DashScope-SSE"::equalsIgnoreCase));
         var body = new JsonMapper().readTree(wire.getBody());
         assertEquals("qwen4-max", body.path("model").asString());
-        assertTrue(body.path("input").path("messages").get(0).path("content").isArray());
+        var wireMessages = body.path("input").path("messages");
+        assertEquals(3, wireMessages.size());
+        assertTrue(wireMessages.get(0).path("content").isArray());
+        assertEquals("assistant", wireMessages.get(1).path("role").asString());
+        assertEquals("上一轮为星河旗舰店。", wireMessages.get(1).path("content").get(0).path("text").asString());
+        assertEquals("请分析支付销量", wireMessages.get(2).path("content").get(0).path("text").asString());
         var params = body.path("parameters");
         assertEquals("querySalesStatistics", params.path("tools").get(0).path("function").path("name").asString());
         assertTrue(params.path("enable_thinking").isBoolean());

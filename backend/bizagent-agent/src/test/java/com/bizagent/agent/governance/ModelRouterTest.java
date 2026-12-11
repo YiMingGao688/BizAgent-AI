@@ -5,6 +5,8 @@ import com.bizagent.agent.config.AssistantModels.Capability;
 import com.bizagent.agent.config.AssistantModels.Entry;
 import com.bizagent.agent.config.AssistantModels.Spec;
 import com.bizagent.agent.dto.AgentAnswer.Focus;
+import com.bizagent.agent.dto.ConversationViews.HistoryTurn;
+import com.bizagent.agent.dto.ConversationViews.RecentHistory;
 import com.bizagent.agent.dto.ConversationViews.TurnContext;
 import com.bizagent.agent.mapper.GovernanceMapper;
 import com.bizagent.agent.mapper.GovernanceMapper.Policy;
@@ -15,6 +17,7 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -53,6 +56,22 @@ class ModelRouterTest {
         assertTrue(router.policy(1).autoExperimental());
         assertEquals(small, router.pick(context, true, "分析、库存、补货", TurnContext.EMPTY).primary());
         assertEquals(large, router.pick(context, true, "改成表格", new TurnContext("SKU-A", 7, Focus.CONTRIBUTION)).primary());
+    }
+
+    @Test
+    void includesHistoryInRouteBudgetBeforeTheRequestCanBeSent() {
+        String question = "继续";
+        int baseline = router.pick(context, true, question, TurnContext.EMPTY).explanation().inputBound();
+        var history = new RecentHistory(List.of(new HistoryTurn("库存", "20 件")), Set.of(), List.of());
+        var memory = new TurnContext(null, null, null, null, history);
+        when(journal.affordable(eq(context), any(), intThat(input -> input <= baseline))).thenReturn(true);
+        when(journal.affordable(eq(context), any(), intThat(input -> input > baseline))).thenReturn(false);
+
+        var route = router.pick(context, true, question, memory);
+
+        assertEquals(baseline + 12, route.explanation().inputBound());
+        assertNull(route.primary());
+        assertTrue(route.blockedByBudget());
     }
 
     @Test

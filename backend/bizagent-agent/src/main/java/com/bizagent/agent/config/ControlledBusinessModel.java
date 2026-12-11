@@ -42,7 +42,8 @@ final class ControlledBusinessModel implements Model {
 
     @Override
     public Flux<ChatResponse> stream(List<Msg> messages, List<ToolSchema> schemas, GenerateOptions options) {
-        String question = messages.stream().filter(UserMessage.class::isInstance)
+        // 近期历史同样含用户消息，固定场景只处理最后一条用户提问。
+        String question = messages.reversed().stream().filter(UserMessage.class::isInstance)
                 .map(Msg::getTextContent).findFirst().orElse("");
         String context = messages.stream().filter(SystemMessage.class::isInstance).map(Msg::getTextContent)
                 .filter(text -> text.contains("本次范围：")).findFirst().orElse("");

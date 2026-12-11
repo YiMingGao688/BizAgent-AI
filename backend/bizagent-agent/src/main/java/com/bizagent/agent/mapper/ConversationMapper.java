@@ -82,10 +82,10 @@ public interface ConversationMapper {
     List<TaskRow> history(@Param("owner") Owner owner, @Param("id") String id,
                           @Param("inventory") boolean inventory, @Param("offset") int offset);
 
-    /** 从最新的一条已验证结果恢复指代；其授权和事实引用仍由应用核验。 */
+    /** 按当前所有者读取同会话最近的成功问答。应用层逐条复核权限和知识引用。 */
     @Select(TASK_VIEW + " WHERE t.conversation_id=#{id} AND " + OWNER
-            + " AND t.status='SUCCEEDED' ORDER BY t.created_at DESC, t.id DESC LIMIT 1")
-    TaskRow latestAnswer(@Param("owner") Owner owner, @Param("id") String id);
+            + " AND t.status='SUCCEEDED' ORDER BY t.created_at DESC, t.id DESC LIMIT #{limit}")
+    List<TaskRow> recentAnswers(@Param("owner") Owner owner, @Param("id") String id, @Param("limit") int limit);
 
     @Select(TASK_VIEW + " WHERE t.conversation_id=#{id} AND t.client_request_id=#{key} AND " + OWNER)
     TaskRow submission(@Param("owner") Owner owner, @Param("id") String id, @Param("key") String key);

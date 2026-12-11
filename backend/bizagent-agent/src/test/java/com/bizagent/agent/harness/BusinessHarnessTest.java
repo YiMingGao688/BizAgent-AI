@@ -5,9 +5,12 @@ import com.bizagent.agent.mcp.SupplierContract;
 import com.bizagent.agent.mcp.SupplierMcpClient;
 import com.bizagent.business.api.query.BusinessQueries;
 import com.bizagent.iam.api.IamSession;
+import com.bizagent.agent.dto.ConversationViews.HistoryTurn;
+import com.bizagent.agent.dto.ConversationViews.RecentHistory;
 import com.bizagent.agent.dto.ConversationViews.TurnContext;
 import com.bizagent.knowledge.api.KnowledgeQueries;
 import io.agentscope.core.message.Msg;
+import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.message.TextBlock;
 import io.agentscope.core.message.ToolResultBlock;
 import io.agentscope.core.message.ToolUseBlock;
@@ -51,6 +54,61 @@ class BusinessHarnessTest {
     private final BusinessQueries queries = mock(BusinessQueries.class);
     private final JsonMapper json = JsonMapper.builder().build();
     private final BusinessHarness runner = new BusinessHarness(queries, json, Duration.ofSeconds(12));
+
+    @Test
+    void followupUsesHistoricalAnswerForReferenceAndQueriesFreshBusinessFacts() {
+        var access = access(true);
+        var history = new RecentHistory(List.of(
+                new HistoryTurn("先了解库存方向", "已确认先关注库存。"),
+                new HistoryTurn("刚才看的是哪个商品？", "上一轮关注 SKU-A，可售 99 件。")),
+                Set.of(BusinessQueries.INVENTORY_READ), List.of());
+        var memory = new TurnContext(null, null, null, null, history);
+        var turn = new BusinessTurn(access, () -> access, "followup", memory, step -> {}, null);
+        var question = "你刚才说的那个商品，现在还能卖几天？";
+        when(queries.skuInventory(access, "SKU-A")).thenReturn(stock());
+        var model = new FakeModel(messages -> {
+            var refs = references(messages);
+            if (!refs.isEmpty()) return Flux.just(selection("COVERAGE", refs));
+            var dialog = messages.stream().filter(msg -> msg.getRole() == MsgRole.USER || msg.getRole() == MsgRole.ASSISTANT)
+                    .map(Msg::getTextContent).toList();
+            assertEquals(List.of("先了解库存方向", "已确认先关注库存。", "刚才看的是哪个商品？",
+                    "上一轮关注 SKU-A，可售 99 件。", question), dialog);
+            return Flux.just(tools(call("fresh", "queryInventory", "{\"sku\":\"SKU-A\"}")));
+        });
+
+        var result = runner.run(turn, question, model, STATE, () -> true);
+
+        assertTrue(result.summary().contains("1.17 天"));
+        assertFalse(result.summary().contains("99 件"));
+        assertEquals("followup-1", result.evidence().getFirst().ref());
+        verify(queries).skuInventory(access, "SKU-A");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void stopsWhenHistoricalSourceIsRevokedAfterLoading(boolean revokeBeforeCall) {
+        var access = knowledgeAccess();
+        var source = mock(KnowledgeQueries.class);
+        var history = new RecentHistory(List.of(new HistoryTurn("查制度", "已核验的制度结论。")), Set.of(KnowledgeQueries.READ),
+                List.of("1-2"));
+        var turn = new BusinessTurn(access, () -> access, "revoked", new TurnContext(null, null, null, null, history),
+                step -> {}, source);
+        var revoked = new AtomicBoolean(revokeBeforeCall);
+        var calls = new AtomicInteger();
+        doAnswer(invocation -> {
+            if (revoked.get()) throw new AccessDeniedException("引用已撤权");
+            return null;
+        }).when(source).requireReferences(access, List.of("1-2"));
+        var model = new FakeModel(messages -> {
+            calls.incrementAndGet();
+            revoked.set(true);
+            return Flux.just(tools(call("first", "queryInventory", "{\"sku\":\"SKU-A\"}")));
+        });
+
+        assertEquals(DENIED, assertThrows(AssistantFailure.class, () -> run(turn, model)).reason());
+        assertEquals(revokeBeforeCall ? 0 : 1, calls.get());
+        verifyNoInteractions(queries);
+    }
 
     @Test
     void actualModelSchemasAndToolDispatchMatchTheApprovedCatalog() {

@@ -34,6 +34,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static com.bizagent.agent.harness.AssistantFailure.Reason;
 
@@ -131,7 +132,7 @@ final class BusinessTurn {
         return RuntimeContext.builder().userId(subject).sessionId(requestId).put(BusinessTurn.class, this).build();
     }
 
-    /** 与发起请求绑定的 Session、权限及店铺都须仍然有效。 */
+    /** 核验原 Session、店铺、工具权限和历史及本轮的来源，授权变化时停止后续交付。 */
     IamSession requireCurrent() {
         checkOpen();
         try {
@@ -143,12 +144,16 @@ final class BusinessTurn {
             for (var kind : approved.values()) {
                 current.requirePermission(kind.permission);
             }
+            memory.history().permissions().forEach(current::requirePermission);
+            var historyCitations = memory.history().citations();
+            if (knowledge == null && !historyCitations.isEmpty()) throw reject(Reason.DENIED);
             if (knowledge != null) {
-                var citations = evidence().values().stream()
+                var currentCitations = evidence().values().stream()
                         .map(Evidence::data).filter(com.bizagent.agent.dto.AgentAnswer.Knowledge.class::isInstance)
                         .map(com.bizagent.agent.dto.AgentAnswer.Knowledge.class::cast)
                         .flatMap(found -> found.knowledge().references().stream())
-                        .map(KnowledgeQueries.Reference::chunkId).distinct().toList();
+                        .map(KnowledgeQueries.Reference::chunkId);
+                var citations = Stream.concat(historyCitations.stream(), currentCitations).distinct().toList();
                 knowledge.requireReferences(current, citations);
             }
             checkOpen();

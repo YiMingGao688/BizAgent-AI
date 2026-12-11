@@ -6,6 +6,8 @@ import com.bizagent.agent.dto.AgentUi.PresentationFormat;
 import com.bizagent.agent.harness.AgentUiBinder;
 import com.bizagent.agent.mcp.SupplierContract;
 import com.bizagent.agent.dto.ConversationViews.Conversation;
+import com.bizagent.agent.dto.ConversationViews.HistoryTurn;
+import com.bizagent.agent.dto.ConversationViews.RecentHistory;
 import com.bizagent.agent.dto.ConversationViews.Task;
 import com.bizagent.agent.dto.ConversationViews.TaskStatus;
 import com.bizagent.agent.dto.ConversationViews.ToolStep;
@@ -47,6 +49,9 @@ import java.util.function.Supplier;
 @Profile("local & !demo & !prod & !production")
 public class AgentConversationStore {
     private static final TypeReference<List<ToolStep>> STEPS = new TypeReference<>() {};
+    /** 模型上下文按同一会话读取最近问答，轮数与单条文本长度分别限制。 */
+    private static final int CONTEXT_TURNS = 8;
+    private static final int CONTEXT_TEXT_LIMIT = 400;
     private final ConversationMapper mapper;
     private final JsonMapper json;
     private final KnowledgeQueries knowledge;
@@ -267,15 +272,47 @@ public class AgentConversationStore {
         return snapshot(row);
     }
 
-    /** 仅提取仍获授权的查询对象、窗口、焦点及单一知识话题。每轮重新查事实及知识引用。 */
+    /** 装配同一会话最近仍可见的问答，遇到失效记录就截断，避免把更早的答复当成被隐藏的上一轮。 */
     TurnContext memory(Scope scope, String id) {
-        var row = mapper.latestAnswer(scope.owner(), id);
+        var rows = mapper.recentAnswers(scope.owner(), id, CONTEXT_TURNS);
         var current = scope.check(scope.hasInventory());
-        if (row == null || row.answer() == null || row.inventoryScope() && !scope.hasInventory()) {
-            return TurnContext.EMPTY;
+        var turns = new ArrayList<HistoryTurn>();
+        var permissions = new LinkedHashSet<String>();
+        var citations = new LinkedHashSet<String>();
+        JsonNode latest = null;
+        for (var row : rows) {
+            if (row.answer() == null || row.inventoryScope() && !scope.hasInventory()) break;
+            try {
+                var previous = snapshot(row).task();
+                var answer = previous.result();
+                String status = answer.path("status").asText();
+                if (!"ANSWER".equals(status) && !"CLARIFY".equals(status)) break;
+                var sources = deliverySources(answer, previous.steps());
+                requireSources(current, sources);
+                if (latest == null) latest = answer;
+                if (row.inventoryScope()) permissions.add(BusinessQueries.INVENTORY_READ);
+                permissions.addAll(sources.permissions());
+                citations.addAll(sources.citations());
+                var summary = answer.path("summary");
+                if (!summary.isString() || summary.asString().isBlank()
+                        || previous.question() == null || previous.question().isBlank()) break;
+                turns.add(new HistoryTurn(contextText(previous.question()), contextText(summary.asString())));
+            } catch (AccessDeniedException | JacksonException unavailable) {
+                break;
+            }
         }
-        var answer = json.readTree(row.answer());
-        if (!visibleKnowledge(current, answer, List.of())) return TurnContext.EMPTY;
+        if (latest == null) return TurnContext.EMPTY;
+        return contextOf(latest, new RecentHistory(turns.reversed(), permissions, List.copyOf(citations)));
+    }
+
+    /** 限定每条历史文本的 Unicode 字符数，避免截断成半个字符。 */
+    private String contextText(String text) {
+        int length = Math.min(text.codePointCount(0, text.length()), CONTEXT_TEXT_LIMIT);
+        return text.substring(0, text.offsetByCodePoints(0, length));
+    }
+
+    /** 只从最近一条授权结果恢复明确的 SKU、周期、焦点和知识话题。 */
+    private TurnContext contextOf(JsonNode answer, RecentHistory history) {
         var facts = answer.path("evidence");
         var skus = new HashSet<String>();
         var windows = new HashSet<Integer>();
@@ -296,7 +333,7 @@ public class AgentConversationStore {
         }
         return new TurnContext(skus.size() == 1 ? skus.iterator().next() : null,
                 windows.size() == 1 ? windows.iterator().next() : null, verifiedFocus(answer),
-                topics.size() == 1 ? topics.iterator().next() : null);
+                topics.size() == 1 ? topics.iterator().next() : null, history);
     }
 
     /** 仅信任应用枚举和已答复状态，忽略旧结构及澄清意图。 */
@@ -346,9 +383,13 @@ public class AgentConversationStore {
 
     /** 从服务器保存的固定结构读取引用，当前版本和角色都必须仍然有效。 */
     private void checkKnowledge(IamSession current, JsonNode result, List<ToolStep> steps) {
-        var sources = deliverySources(result, steps);
+        requireSources(current, deliverySources(result, steps));
+    }
+
+    /** 历史展示与模型上下文共用来源校验，引用须属于当下仍生效且对当前用户可见的版本。 */
+    private void requireSources(IamSession current, DeliverySources sources) {
         sources.permissions().forEach(current::requirePermission);
-        if (result != null) knowledge.requireReferences(current, sources.citations());
+        if (!sources.citations().isEmpty()) knowledge.requireReferences(current, sources.citations());
     }
 
     /** 提取进度及答案依赖的权限和稳定来源 ID，便于读回检查及发送锁定共用规则。 */

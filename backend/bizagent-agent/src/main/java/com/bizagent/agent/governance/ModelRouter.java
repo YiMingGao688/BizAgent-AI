@@ -133,7 +133,7 @@ public final class ModelRouter {
      * @param context 本轮可信任务标识及经核准的手动设置
      * @param requiresTools 是否需要 SDK 函数协议
      * @param question 本轮用户输入
-     * @param memory 已通过当前权限复核的少量会话指代
+     * @param memory 已通过权限复核的会话指代和有界历史，用于估计上下文开销
      * @return 首选和单一已配置备选
      */
     public Plan pick(Context context, boolean requiresTools, String question, TurnContext memory) {
@@ -143,7 +143,10 @@ public final class ModelRouter {
         int load = question.getBytes(StandardCharsets.UTF_8).length;
         boolean prior = memory.focus() != null;
         int complexity = prior || load > 420 ? 2 : 1;
-        int bound = 7_000 + load + (prior ? 2_000 : 0);
+        int historyBytes = memory.history().turns().stream().mapToInt(previous ->
+                previous.question().getBytes(StandardCharsets.UTF_8).length
+                        + previous.summary().getBytes(StandardCharsets.UTF_8).length).sum();
+        int bound = 7_000 + load + historyBytes + (prior ? 2_000 : 0);
         var candidates = new ArrayList<Candidate>();
         var eligible = new ArrayList<Entry>();
         for (var entry : models.entries()) {
